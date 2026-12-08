@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1730">
+<link rel="icon" type="image/png" href="img/icono-192.png">
+<link rel="apple-touch-icon" href="img/icono-192.png">
+<script>
+  // Registra el modo sin conexión
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+</script>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quipu Cuentas</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #224062;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* La consola: mantiene la proporción de la imagen */
+    #consola {
+      position: relative;
+      width: min(95vw, 480px);
+      aspect-ratio: 1792 / 2400;
+      background: url('img/carcasa-celu.png') center / 100% 100% no-repeat;
+    }
+
+    /* Pantalla grande */
+    #pantalla {
+      position: absolute;
+      left: 16%; top: 20.8%;
+      width: 68%; height: 23.4%;
+      overflow: auto;
+      padding: 2.5%;
+      box-sizing: border-box;
+      border-radius: 12px;
+      font-family: 'Nunito', sans-serif;
+      color: #14213d;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(20, 33, 61, 0.35) transparent;
+      transition: background 0.3s;
+    }
+
+    /* Pantalla de inicio: azul oscuro con la placa Quipu Estudio */
+    #pantalla.apagada { background: #0d1730; overflow: hidden; }
+    .inicio { height: 100%; display: flex; align-items: center; justify-content: center; }
+    .inicio img { width: 82%; }
+
+    /* Pantallita */
+    #pantallita {
+      position: absolute;
+      left: 29.7%; top: 49.9%;
+      width: 40.9%; height: 7.5%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', monospace;
+      font-weight: bold;
+      font-size: clamp(11px, 3.5vw, 18px);
+      color: #7fd4ff;
+      letter-spacing: 1px;
+    }
+    /* Con un cierre pendiente, la pantallita se puede tocar */
+    #pantallita.pendiente { cursor: pointer; color: #ffe27a; }
+
+    /* Botón rojo: zona tocable encima del dibujo */
+    #boton-rojo {
+      position: absolute;
+      left: 15.8%; top: 50.85%;
+      width: 7.4%;
+      aspect-ratio: 1;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    #boton-rojo:active { background: rgba(0, 0, 0, 0.25); }
+
+    /* Teclas: zonas tocables encima del dibujo */
+    .tecla {
+      position: absolute;
+      width: 17.9%; height: 12.6%;
+      border: none;
+      border-radius: 14%;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    .tecla img {
+      width: 72%;
+      pointer-events: none;
+      transition: transform 0.08s;
+    }
+    .tecla:active { background: rgba(0, 0, 0, 0.18); }
+    .tecla:active img { transform: translateY(4%); }
+
+    /* Luces del semáforo */
+    .luz {
+      position: absolute;
+      top: 8.9%;
+      width: 3.7%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: rgba(10, 15, 30, 0.6);
+      transition: background 0.2s, box-shadow 0.2s;
+      pointer-events: none;
+    }
+    .luz.prendida { background: transparent; }
+    #luz-roja     { left: 16.4%; }
+    #luz-amarilla { left: 23.1%; }
+    #luz-verde    { left: 29.7%; }
+    #luz-roja.prendida     { box-shadow: 0 0 12px 4px rgba(255, 70, 70, 0.9); }
+    #luz-amarilla.prendida { box-shadow: 0 0 12px 4px rgba(255, 220, 60, 0.9); }
+    #luz-verde.prendida    { box-shadow: 0 0 12px 4px rgba(90, 230, 90, 0.9); }
+    /* Luz amarilla parpadeando: hay un mes sin cerrar */
+    #luz-amarilla.parpadeo { animation: parpadear 1s steps(2) infinite; }
+    @keyframes parpadear {
+      0%   { background: transparent; box-shadow: 0 0 12px 4px rgba(255, 220, 60, 0.9); }
+      100% { background: rgba(10, 15, 30, 0.6); box-shadow: none; }
+    }
+
+    /* Lente */
+    #lente {
+      position: absolute;
+      left: 42.1%; top: 5%;
+      width: 15.8%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: respirar 3s ease-in-out infinite;
+      transition: background 0.4s;
+    }
+    @keyframes respirar {
+      0%, 100% { box-shadow: 0 0 6px 2px rgba(120, 210, 255, 0.35); }
+      50%      { box-shadow: 0 0 18px 7px rgba(120, 210, 255, 0.75); }
+    }
+    #lente.destello { animation: destello 0.35s ease-out; }
+    @keyframes destello {
+      0%   { box-shadow: 0 0 30px 14px rgba(200, 240, 255, 1); background: rgba(255, 255, 255, 0.35); }
+      100% { box-shadow: 0 0 6px 2px rgba(120, 210, 255, 0.35); background: transparent; }
+    }
+    /* Lente dormida: consola apagada con el botón rojo */
+    #lente.dormida { animation: none; box-shadow: none; background: rgba(10, 15, 30, 0.45); }
+
+    /* Formularios en la pantalla grande */
+    .form-cargar { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+    .form-cargar label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+    .form-cargar input, .form-cargar select {
+      font-family: inherit; font-size: 13px; color: #14213d;
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid rgba(20, 33, 61, 0.25); border-radius: 8px;
+      padding: 5px 8px;
+    }
+    .fila-tipo { display: flex; gap: 4px; background: rgba(20, 33, 61, 0.08); border-radius: 10px; padding: 3px; }
+    .btn-tipo {
+      flex: 1; font-family: inherit; font-weight: 700; font-size: 13px;
+      border: none; border-radius: 8px; background: transparent; color: #4a5a78;
+      padding: 5px; cursor: pointer;
+    }
+    .btn-tipo.activo { background: #fff; color: #14213d; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+    .form-cargar .monto { font-size: 24px; font-weight: 800; text-align: center; }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      font-family: inherit; font-size: 12px; font-weight: 700; color: #fff;
+      border: none; border-radius: 12px; padding: 3px 10px; cursor: pointer;
+    }
+    .chip.elegida { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #14213d; }
+    .chip-nueva { background: #fff; color: #14213d; border: 1px dashed rgba(20, 33, 61, 0.5); }
+    .nueva-cat { display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, 0.6); border-radius: 10px; padding: 8px; }
+    .nueva-cat[hidden] { display: none; }
+    .colores { display: flex; flex-wrap: wrap; gap: 6px; }
+    .color { width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer; }
+    .color.elegido { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #14213d; }
+    .btn-chico {
+      font-family: inherit; font-weight: 700; font-size: 12px;
+      background: #fff; color: #14213d; border: 1px solid rgba(20, 33, 61, 0.3);
+      border-radius: 8px; padding: 4px 12px; cursor: pointer; align-self: flex-end;
+    }
+    .error { color: #b3261e; font-weight: 700; }
+    .btn-guardar {
+      font-family: inherit; font-weight: 800; font-size: 15px;
+      background: #E8743B; color: #fff;
+      border: 2px solid #14213d; border-bottom-width: 5px; border-radius: 8px;
+      padding: 6px; cursor: pointer;
+    }
+    .btn-guardar:active { border-bottom-width: 2px; transform: translateY(3px); }
+
+    /* Aviso de cierre pendiente en el Tablero */
+    .aviso-cierre {
+      font-family: inherit; font-weight: 800; font-size: 13px;
+      background: #EFC13F; color: #14213d;
+      border: 2px solid #14213d; border-bottom-width: 4px; border-radius: 8px;
+      padding: 5px; cursor: pointer;
+    }
+    .aviso-cierre:active { border-bottom-width: 2px; transform: translateY(2px); }
+
+    /* Modo editar categorías */
+    .chip.borrable { animation: temblar 0.35s ease-in-out infinite; }
+    @keyframes temblar {
+      0%, 100% { transform: rotate(-2deg); }
+      50%      { transform: rotate(2deg); }
+    }
+    .confirmar {
+      display: flex; flex-direction: column; gap: 6px;
+      background: rgba(255, 255, 255, 0.8); border-radius: 10px;
+      padding: 8px; font-weight: 700;
+    }
+    .confirmar[hidden] { display: none; }
+    .fila-botones { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .fila-botones:empty { display: none; }
+    .btn-peligro { background: #B84B4B; color: #fff; border-color: #B84B4B; }
+
+    /* Pantalla de Cuentas */
+    .titulo-pantalla { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 800; }
+    .botones-titulo { display: flex; gap: 6px; }
+    .lista-cuentas { display: flex; flex-direction: column; gap: 4px; }
+    .fila-cuenta {
+      display: flex; justify-content: space-between;
+      font-family: inherit; font-size: 14px; font-weight: 700; color: #14213d;
+      background: rgba(255, 255, 255, 0.7); border: none; border-radius: 8px;
+      padding: 7px 10px; cursor: pointer; text-align: left;
+    }
+    .fila-total {
+      display: flex; justify-content: space-between; font-weight: 800; font-size: 15px;
+      border-top: 2px solid rgba(20, 33, 61, 0.25); padding-top: 6px;
+    }
+    .negativo { color: #b3261e; }
+    .positivo { color: #2e7d32; }
+
+    /* Pantalla de Tablero */
+    .selector-mes { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 15px; }
+    .flecha {
+      font-family: inherit; font-size: 13px; color: #14213d;
+      background: rgba(255, 255, 255, 0.7); border: none; border-radius: 8px;
+      width: 30px; height: 26px; cursor: pointer;
+    }
+    .resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .caja-dato { background: rgba(255, 255, 255, 0.7); border-radius: 8px; padding: 5px 8px; }
+    .caja-dato small { display: block; font-size: 11px; color: #4a5a78; font-weight: 700; }
+    .caja-dato b { font-size: 14px; }
+    .subtitulo { font-weight: 800; font-size: 13px; margin-top: 4px; }
+    .torta-fila { display: flex; align-items: center; gap: 10px; }
+    .torta { width: 42%; flex-shrink: 0; }
+    .porcion { cursor: pointer; transition: opacity 0.2s; }
+    .porcion.apagada { opacity: 0.2; }
+    .leyenda { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+    .item-leyenda {
+      display: flex; align-items: center; gap: 5px;
+      font-family: inherit; font-size: 12px; font-weight: 700; color: #14213d;
+      background: none; border: none; padding: 1px; cursor: pointer; text-align: left;
+    }
+    .item-leyenda.apagada { opacity: 0.35; }
+    .nombre-leyenda { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .punto { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .item-leyenda .pct { margin-left: auto; }
+    .barras { display: flex; gap: 5px; height: 90px; }
+    .col-barra {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      background: none; border: none; padding: 0; cursor: pointer; font-family: inherit;
+    }
+    .zona { flex: 1; width: 100%; display: flex; align-items: flex-end; border-bottom: 2px solid rgba(20, 33, 61, 0.3); }
+    .barra { width: 100%; min-height: 2px; background: #6AAAD0; border-radius: 4px 4px 0 0; }
+    .col-barra.actual .barra { background: #EFC13F; }
+    .etiqueta { font-size: 10px; font-weight: 700; color: #14213d; }
+    .lista-movs { display: flex; flex-direction: column; gap: 3px; }
+    .fila-mov {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(255, 255, 255, 0.7); border: none; border-radius: 8px;
+      padding: 5px 8px; font-family: inherit; color: #14213d; cursor: pointer; text-align: left;
+    }
+    .fila-mov .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .fila-mov .info b { font-size: 13px; }
+    .fila-mov .info small { font-size: 11px; color: #4a5a78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fila-mov .importe { font-weight: 800; font-size: 13px; white-space: nowrap; }
+    .vacio { color: #4a5a78; font-weight: 700; text-align: center; padding: 10px 0; }
+
+    /* Pantallas de Metas y Presupuesto (tarjetas con barra) */
+    .lista-metas { display: flex; flex-direction: column; gap: 6px; }
+    .tarjeta-meta { display: flex; flex-direction: column; gap: 4px; background: rgba(255, 255, 255, 0.7); border-radius: 10px; padding: 6px 8px; }
+    .tarjeta-meta.cumplida { box-shadow: 0 0 0 2px #71A65A; }
+    .cabecera-meta {
+      display: flex; flex-direction: column; gap: 3px; width: 100%;
+      background: none; border: none; padding: 0;
+      font-family: inherit; color: #14213d; cursor: pointer; text-align: left;
+    }
+    .fila-meta { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; }
+    .barra-meta { display: block; height: 10px; background: rgba(20, 33, 61, 0.12); border-radius: 5px; overflow: hidden; }
+    .barra-meta span { display: block; height: 100%; border-radius: 5px; }
+    .dato-meta { font-size: 11px; color: #4a5a78; font-weight: 700; }
+    .dato-meta:empty { display: none; }
+    .acciones-meta { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(20, 33, 61, 0.15); padding-top: 6px; }
+    .fila-aporte { display: flex; gap: 6px; }
+    .fila-aporte input { flex: 1; min-width: 0; }
+  </style>
+</head>
+<body>
+
+  <div id="consola">
+    <div id="pantalla"></div>
+    <div id="pantallita">...</div>
+
+    <div id="lente"></div>
+    <div class="luz" id="luz-roja"></div>
+    <div class="luz" id="luz-amarilla"></div>
+    <div class="luz" id="luz-verde"></div>
+
+    <button id="boton-rojo" aria-label="Apagar"></button>
+
+    <button class="tecla" data-funcion="cargar"      style="left:17.9%; top:63.3%"><img alt="Cargar"></button>
+    <button class="tecla" data-funcion="tablero"     style="left:41.2%; top:63.3%"><img alt="Tablero"></button>
+    <button class="tecla" data-funcion="metas"       style="left:64.3%; top:63.3%"><img alt="Metas"></button>
+    <button class="tecla" data-funcion="presupuesto" style="left:17.9%; top:78.9%"><img alt="Presupuesto"></button>
+    <button class="tecla" data-funcion="cuentas"     style="left:41.2%; top:78.9%"><img alt="Cuentas"></button>
+    <button class="tecla" data-funcion="ajustes"     style="left:64.3%; top:78.9%"><img alt="Ajustes"></button>
+  </div>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="js/iconos.js"></script>
+  <script src="js/datos.js"></script>
+  <script src="js/cargar.js"></script>
+  <script src="js/cuentas.js"></script>
+  <script src="js/tablero.js"></script>
+  <script src="js/metas.js"></script>
+  <script src="js/presupuesto.js"></script>
+  <script src="js/cierre.js"></script>
+  <script src="js/ajustes.js"></script>
+  <script src="js/importar.js"></script>
+  <script>
+    const pantalla = document.getElementById('pantalla');
+    const pantallita = document.getElementById('pantallita');
+    let ultimaFuncion = null;   // última tecla apretada (para el doble toque)
+
+    // 1. Poner cada ícono en su tecla, tomándolo de iconos.js
+    document.querySelectorAll('.tecla').forEach(tecla => {
+      tecla.querySelector('img').src = ICONOS[tecla.dataset.funcion];
+    });
+
+    // 2. Cargar los datos guardados (o crear los iniciales)
+    cargarDatos();
+
+    // 3. Lente y luces
+    const lente = document.getElementById('lente');
+    const luces = {
+      roja: document.getElementById('luz-roja'),
+      amarilla: document.getElementById('luz-amarilla'),
+      verde: document.getElementById('luz-verde')
+    };
+
+    function luz(color, prendida) {
+      luces[color].classList.toggle('prendida', prendida);
+    }
+
+    function destelloLente() {
+      if (lente.classList.contains('dormida')) return;
+      lente.classList.remove('destello');
+      void lente.offsetWidth;
+      lente.classList.add('destello');
+      setTimeout(() => lente.classList.remove('destello'), 350);
+    }
+
+    // Secuencia de guardado; al terminar, las luces vuelven a mostrar el presupuesto
+    function avisoGuardado(mensajeFinal = 'LISTO') {
+      luz('roja', true);
+      luz('amarilla', false);
+      luz('verde', false);
+      pantallita.textContent = 'GUARDANDO...';
+      setTimeout(() => {
+        luz('roja', false);
+        luz('verde', true);
+        pantallita.textContent = mensajeFinal;
+        destelloLente();
+      }, 900);
+      setTimeout(() => {
+        luz('verde', false);
+        actualizarLucesPresupuesto();
+      }, 2400);
+    }
+
+    // 4. Pantalla de inicio con la placa Quipu Estudio
+    function mostrarInicio() {
+      ultimaFuncion = null;
+      pantalla.classList.add('apagada');
+      pantalla.innerHTML = '<div class="inicio"><img src="img/placa-estudio.png" alt="Quipu Estudio"></div>';
+      pantallita.textContent = 'QUIPU CUENTAS';
+    }
+
+    // Botón rojo: "apaga" la consola (placa, luces apagadas, lente dormida)
+    document.getElementById('boton-rojo').addEventListener('click', () => {
+      mostrarInicio();
+      luz('roja', false);
+      luz('amarilla', false);
+      luz('verde', false);
+      lente.classList.add('dormida');
+      pantallita.textContent = '';
+    });
+
+    // Tocar la pantallita abre el cierre de mes, si hay uno pendiente
+    pantallita.addEventListener('click', () => {
+      if (pantallita.classList.contains('pendiente')) abrirCierre();
+    });
+
+    // 5. Teclas: anuncian su función, despiertan la consola y abren su pantalla.
+    //    Apretar dos veces la misma tecla vuelve al inicio.
+    const nombres = {
+      cargar: 'CARGAR', tablero: 'TABLERO', metas: 'METAS',
+      presupuesto: 'PRESUPUESTO', cuentas: 'CUENTAS', ajustes: 'AJUSTES'
+    };
+    document.querySelectorAll('.tecla').forEach(tecla => {
+      tecla.addEventListener('click', () => {
+        const funcion = tecla.dataset.funcion;
+
+        // Si estaba apagada, se despierta
+        if (lente.classList.contains('dormida')) {
+          lente.classList.remove('dormida');
+          actualizarLucesPresupuesto();
+        }
+        destelloLente();
+
+        if (funcion === ultimaFuncion) {
+          mostrarInicio();
+          return;
+        }
+
+        ultimaFuncion = funcion;
+        pantalla.classList.remove('apagada');
+        pantalla.scrollTop = 0;
+        pantallita.textContent = nombres[funcion];
+        if (funcion === 'cargar') mostrarCargar();
+        if (funcion === 'tablero') mostrarTablero();
+        if (funcion === 'metas') mostrarMetas();
+        if (funcion === 'presupuesto') mostrarPresupuesto();
+        if (funcion === 'cuentas') mostrarCuentas();
+        if (funcion === 'ajustes') mostrarAjustes();
+      });
+    });
+
+    // 6. Al abrir la app: inicio, secuencia de encendido y aviso de cierre pendiente
+    mostrarInicio();
+    avisoGuardado('QUIPU CUENTAS');
+    setTimeout(avisarCierrePendiente, 2600);
+  </script>
+</body>
+</html>
