@@ -1,45 +1,67 @@
 <!DOCTYPE html>
 <html lang="es">
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0d1730">
-<link rel="icon" type="image/png" href="img/icono-192.png">
-<link rel="apple-touch-icon" href="img/icono-192.png">
-<script>
-  // Registra el modo sin conexión
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
-</script>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Quipu Cuentas</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0d1730">
+  <link rel="icon" type="image/png" href="img/icono-192.png">
+  <link rel="apple-touch-icon" href="img/icono-192.png">
+  <script>
+    // Registra el modo sin conexión
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
   <style>
     body {
       margin: 0;
       min-height: 100vh;
+      min-height: 100dvh;
       background: #224062;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
-    /* La consola: mantiene la proporción de la imagen */
+    /* La consola ocupa todo el alto del celu.
+       --u es un "píxel" de la imagen original (1792 x 2400), escalado al ancho real.
+       Lo de arriba (lente, luces) se mide desde arriba; lo de abajo (teclas) desde abajo;
+       la pantalla grande se estira en el medio para aprovechar el espacio. */
     #consola {
+      --ancho: min(100vw, 520px);
+      --u: calc(var(--ancho) / 1792);
       position: relative;
-      width: min(95vw, 480px);
-      aspect-ratio: 1792 / 2400;
-      background: url('img/carcasa-celu.png') center / 100% 100% no-repeat;
+      width: var(--ancho);
+      height: calc(var(--u) * 2400);
+      height: clamp(calc(var(--u) * 2400), 100vh, calc(var(--u) * 4300));
+      height: clamp(calc(var(--u) * 2400), 100dvh, calc(var(--u) * 4300));
+    }
+
+    /* La carcasa: la franja del medio del dibujo (los bordes de la pantalla) se estira,
+       la parte de arriba y la de abajo quedan con su forma original */
+    #consola::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      box-sizing: border-box;
+      border-style: solid;
+      border-width: calc(var(--u) * 520) 0 calc(var(--u) * 1380) 0;
+      border-image: url('img/carcasa-celu.png') 520 0 1380 0 fill / calc(var(--u) * 520) 0 calc(var(--u) * 1380) 0 stretch;
+      pointer-events: none;
     }
 
     /* Pantalla grande */
     #pantalla {
       position: absolute;
-      left: 16%; top: 20.8%;
-      width: 68%; height: 23.4%;
+      left: 16%; width: 68%;
+      top: calc(var(--u) * 499);
+      bottom: calc(var(--u) * 1339);
       overflow: auto;
       padding: 2.5%;
       box-sizing: border-box;
@@ -59,8 +81,9 @@
     /* Pantallita */
     #pantallita {
       position: absolute;
-      left: 29.7%; top: 49.9%;
-      width: 40.9%; height: 7.5%;
+      left: 29.7%; width: 40.9%;
+      bottom: calc(var(--u) * 1022);
+      height: calc(var(--u) * 180);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -76,8 +99,8 @@
     /* Botón rojo: zona tocable encima del dibujo */
     #boton-rojo {
       position: absolute;
-      left: 15.8%; top: 50.85%;
-      width: 7.4%;
+      left: 15.8%; width: 7.4%;
+      bottom: calc(var(--u) * 1047);
       aspect-ratio: 1;
       border: none;
       border-radius: 50%;
@@ -90,7 +113,8 @@
     /* Teclas: zonas tocables encima del dibujo */
     .tecla {
       position: absolute;
-      width: 17.9%; height: 12.6%;
+      width: 17.9%;
+      height: calc(var(--u) * 302);
       border: none;
       border-radius: 14%;
       background: transparent;
@@ -108,7 +132,7 @@
     /* Luces del semáforo */
     .luz {
       position: absolute;
-      top: 8.9%;
+      top: calc(var(--u) * 214);
       width: 3.7%;
       aspect-ratio: 1;
       border-radius: 50%;
@@ -133,7 +157,8 @@
     /* Lente */
     #lente {
       position: absolute;
-      left: 42.1%; top: 5%;
+      left: 42.1%;
+      top: calc(var(--u) * 120);
       width: 15.8%;
       aspect-ratio: 1;
       border-radius: 50%;
@@ -317,12 +342,12 @@
 
     <button id="boton-rojo" aria-label="Apagar"></button>
 
-    <button class="tecla" data-funcion="cargar"      style="left:17.9%; top:63.3%"><img alt="Cargar"></button>
-    <button class="tecla" data-funcion="tablero"     style="left:41.2%; top:63.3%"><img alt="Tablero"></button>
-    <button class="tecla" data-funcion="metas"       style="left:64.3%; top:63.3%"><img alt="Metas"></button>
-    <button class="tecla" data-funcion="presupuesto" style="left:17.9%; top:78.9%"><img alt="Presupuesto"></button>
-    <button class="tecla" data-funcion="cuentas"     style="left:41.2%; top:78.9%"><img alt="Cuentas"></button>
-    <button class="tecla" data-funcion="ajustes"     style="left:64.3%; top:78.9%"><img alt="Ajustes"></button>
+    <button class="tecla" data-funcion="cargar"      style="left:17.9%; bottom:calc(var(--u) * 578)"><img alt="Cargar"></button>
+    <button class="tecla" data-funcion="tablero"     style="left:41.2%; bottom:calc(var(--u) * 578)"><img alt="Tablero"></button>
+    <button class="tecla" data-funcion="metas"       style="left:64.3%; bottom:calc(var(--u) * 578)"><img alt="Metas"></button>
+    <button class="tecla" data-funcion="presupuesto" style="left:17.9%; bottom:calc(var(--u) * 204)"><img alt="Presupuesto"></button>
+    <button class="tecla" data-funcion="cuentas"     style="left:41.2%; bottom:calc(var(--u) * 204)"><img alt="Cuentas"></button>
+    <button class="tecla" data-funcion="ajustes"     style="left:64.3%; bottom:calc(var(--u) * 204)"><img alt="Ajustes"></button>
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
