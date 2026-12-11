@@ -250,7 +250,7 @@ function mostrarTablero() {
               <button class="item-leyenda ${filtroCategoria && filtroCategoria !== p.id ? 'apagada' : ''}" data-id="${p.id}">
                 <span class="punto" style="background:${p.color}"></span>
                 <span class="nombre-leyenda">${escapar(p.nombre)}</span>
-                <span class="pct">${Math.round(p.monto / gastos * 100)}%</span>
+                <span class="monto-leyenda">${formatearMonto(p.monto)}</span>
               </button>`).join('')}
           </div>
         </div>` : ''}
