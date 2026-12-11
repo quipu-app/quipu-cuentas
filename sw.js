@@ -3,7 +3,7 @@
 // Cuando hay internet, siempre baja lo último del repo y actualiza lo guardado.
 
 // Subí este número cuando publiques una versión nueva
-const CACHE_NAME = 'quipu-cuentas-v1.0.0';
+const CACHE_NAME = 'quipu-cuentas-v1.0.1';
 
 // Archivos propios que se guardan apenas se abre la app
 const ARCHIVOS_APP = [
