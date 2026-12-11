@@ -8,7 +8,15 @@ let categoriaABorrar = null;    // id de la categoría que espera confirmación
 // Colores para elegir al crear una categoría
 const COLORES_CATEGORIA = [
   '#E8743B', '#EFC13F', '#B84B4B', '#6AAAD0', '#71A65A',
-  '#9C9EA6', '#8C5843', '#9B6BC9', '#D4537E', '#1D9E75'
+  '#9C9EA6', '#8C5843', '#9B6BC9', '#D4537E', '#1D9E75',
+  '#E03131', // rojo
+  '#2B59C3', // azul
+  '#F4B6C9', // rosa pastel
+  '#1E1E1E', // negro
+  '#FFD60A', // amarillo vivo
+  '#B5E3A1', // verde clarito
+  '#1F5130', // verde oscuro
+  '#BFE6F7'  // celeste clarito
 ];
 
 // Fecha de hoy en formato AAAA-MM-DD (hora de Argentina, no UTC)
