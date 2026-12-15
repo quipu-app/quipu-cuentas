@@ -3,7 +3,7 @@
 // y sus propias categorías. Vive dentro de la tecla Cuentas, debajo de las cuentas personales.
 
 let compartidaAbierta = null;      // id de la cuenta compartida que se está viendo
-let categoriaCompEditando = null;  // id de la categoría compartida abierta para editar
+let mesCompartida = null;          // mes que se está viendo en la compartida, 'AAAA-MM' // id de la categoría compartida abierta para editar
 
 // Categorías con las que arranca toda cuenta compartida (después se editan)
 const CATEGORIAS_COMPARTIDA_INICIALES = [
@@ -89,7 +89,63 @@ function descripcionPago(comp, gasto) {
   if (gasto.forma === 'medias') return 'A medias entre ' + gasto.pagos.length;
   return gasto.pagos.map(p => nombre(p) + ' ' + formatearMonto(p.monto)).join(' · ');
 }
+// ---------- Tablero de una compartida ----------
 
+// Color fijo de cada integrante (el mismo de su circulito), para los gráficos
+function colorIntegrante(comp, integranteId) {
+  const posicion = comp.integrantes.findIndex(i => i.id === integranteId);
+  return posicion < 0 ? '#9C9EA6' : COLORES_INTEGRANTES[posicion % COLORES_INTEGRANTES.length];
+}
+
+// Suma lo que puso cada uno y lo gastado en cada categoría (con lo que puso cada uno adentro)
+function resumenDelMes(comp, gastosMes) {
+  const porPersona = new Map();     // id del integrante -> centavos
+  const porCategoria = new Map();   // id de categoría -> { nombre, color, total, personas }
+  const nombresViejos = new Map();  // para quienes ya salieron de la compartida
+
+  gastosMes.forEach(g => {
+    const cat = comp.categorias.find(c => c.id === g.categoria_id)
+      || { id: g.categoria_id, nombre: g.categoria_nombre, color: '#9C9EA6' };
+    if (!porCategoria.has(cat.id)) {
+      porCategoria.set(cat.id, { nombre: cat.nombre, color: cat.color, total: 0, personas: new Map() });
+    }
+    const categoria = porCategoria.get(cat.id);
+    categoria.total += g.monto;
+    g.pagos.forEach(p => {
+      porPersona.set(p.integrante_id, (porPersona.get(p.integrante_id) || 0) + p.monto);
+      categoria.personas.set(p.integrante_id, (categoria.personas.get(p.integrante_id) || 0) + p.monto);
+      if (p.nombre) nombresViejos.set(p.integrante_id, p.nombre);
+    });
+  });
+
+  // Todos los integrantes (aunque no hayan puesto nada) y quienes salieron pero pagaron algo
+  const personas = comp.integrantes.map(i => ({ integrante: i, monto: porPersona.get(i.id) || 0 }));
+  porPersona.forEach((monto, idPersona) => {
+    if (!comp.integrantes.some(i => i.id === idPersona)) {
+      personas.push({ integrante: { id: idPersona, nombre: nombresViejos.get(idPersona) || 'Ex integrante', foto: null }, monto });
+    }
+  });
+
+  const categorias = [...porCategoria.values()].sort((a, b) => b.total - a.total);
+  const total = categorias.reduce((suma, c) => suma + c.total, 0);
+  return { personas, categorias, total };
+}
+
+// Una frase corta con cómo vienen: "Van parejos", "Lu puso $3.000 más este mes"
+function fraseParejos(personas) {
+  const conPlata = [...personas].sort((a, b) => b.monto - a.monto);
+  if (conPlata.length < 2) return '';
+  const nombre = (p) => esYo(p.integrante) ? 'Vos' : datosIntegrante(p.integrante).nombre;
+  if (conPlata.length === 2) {
+    const diferencia = conPlata[0].monto - conPlata[1].monto;
+    if (diferencia === 0) return 'Van parejos este mes';
+    return esYo(conPlata[0].integrante)
+      ? 'Pusiste ' + formatearMonto(diferencia) + ' más este mes'
+      : nombre(conPlata[0]) + ' puso ' + formatearMonto(diferencia) + ' más este mes';
+  }
+  if (conPlata[0].monto === conPlata[conPlata.length - 1].monto) return 'Van parejos este mes';
+  return 'Quien más puso este mes: ' + nombre(conPlata[0]);
+}
 // ---------- Dibujitos ----------
 
 // Circulito con la foto, o con la inicial sobre un color si no hay foto
@@ -167,7 +223,12 @@ function mostrarCompartida(id) {
   const recienAbierta = compartidaAbierta !== id;   // si venís de Cuentas, arranca desde arriba
   compartidaAbierta = id;
   categoriaCompEditando = null;
-  const gastos = gastosDeCompartida(id);
+  if (recienAbierta || !mesCompartida) mesCompartida = mesActual();
+  const gastos = gastosDeCompartida(id).filter(g => g.fecha.startsWith(mesCompartida));
+  const resumen = resumenDelMes(comp, gastos);
+  const mayorPersona = Math.max(1, ...resumen.personas.map(p => p.monto));
+  const mayorCategoria = Math.max(1, ...resumen.categorias.map(c => c.total));
+  const frase = fraseParejos(resumen.personas);
   const yo = comp.integrantes.find(esYo) || comp.integrantes[0];
 
   const pantalla = document.getElementById('pantalla');
@@ -177,7 +238,48 @@ function mostrarCompartida(id) {
         <span>${escapar(comp.nombre)}</span>
         <button class="btn-chico" id="co-volver">← Cuentas</button>
       </div>
+            <div class="selector-mes">
+        <button class="flecha" id="co-mes-anterior">◀</button>
+        <span>${nombreMes(mesCompartida)}</span>
+        <button class="flecha" id="co-mes-siguiente">▶</button>
+      </div>
 
+      ${resumen.total > 0 ? `
+      <div class="fila-total">
+        <span>Gastaron en total</span>
+        <span>${formatearMonto(resumen.total)}</span>
+      </div>
+
+      <div class="subtitulo">Lo que puso cada uno</div>
+      <div class="lista-puso">
+        ${resumen.personas.map((p, n) => `
+          <div class="fila-puso">
+            ${avatarIntegrante(p.integrante, Math.max(0, comp.integrantes.indexOf(p.integrante)), 28)}
+            <span class="nombre-puso">${esYo(p.integrante) ? 'Vos' : escapar(datosIntegrante(p.integrante).nombre)}</span>
+            <span class="barra-puso"><span style="width:${Math.round(p.monto / mayorPersona * 100)}%; background:${colorIntegrante(comp, p.integrante.id)}"></span></span>
+            <b>${formatearMonto(p.monto)}</b>
+          </div>`).join('')}
+      </div>
+      ${frase ? `<div class="frase-parejos">${escapar(frase)}</div>` : ''}
+
+      <div class="subtitulo">Por categoría</div>
+      <div class="lista-cat-comp">
+        ${resumen.categorias.map(c => `
+          <div class="cat-comp">
+            <div class="cabeza-cat">
+              <span><span class="punto" style="display:inline-block;background:${c.color}"></span> ${escapar(c.nombre)}</span>
+              <span>${formatearMonto(c.total)}</span>
+            </div>
+            <div class="barra-apilada" style="width:${Math.max(8, Math.round(c.total / mayorCategoria * 100))}%">
+              ${[...c.personas.entries()].filter(([, monto]) => monto > 0).map(([idPersona, monto]) =>
+                `<span style="width:${monto / c.total * 100}%; background:${colorIntegrante(comp, idPersona)}"></span>`).join('')}
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="leyenda-personas">
+        ${resumen.personas.filter(p => p.monto > 0).map(p => `
+          <span><i style="background:${colorIntegrante(comp, p.integrante.id)}"></i>${esYo(p.integrante) ? 'Vos' : escapar(datosIntegrante(p.integrante).nombre)}</span>`).join('')}
+      </div>` : ''}
       <div class="subtitulo">Gastos</div>
       <div class="fila-botones" style="justify-content:flex-start">
         <button class="btn-chico" id="co-nuevo-gasto">+ Gasto</button>
@@ -215,7 +317,7 @@ function mostrarCompartida(id) {
         <button class="btn-chico" id="co-guardar-gasto">Guardar gasto</button>
       </div>
       <div class="lista-movs">
-        ${gastos.length === 0 ? '<div class="vacio">Todavía no hay gastos cargados</div>' : ''}
+        ${gastos.length === 0 ? '<div class="vacio">No hay gastos en este mes</div>' : ''}
         ${gastos.slice(0, 40).map(g => `
           <button class="fila-mov" data-gasto="${g.id}">
             <span class="avatares">${g.pagos.map(p => {
@@ -314,6 +416,16 @@ function mostrarCompartida(id) {
   }
 
   document.getElementById('co-volver').addEventListener('click', () => mostrarCuentas());
+  
+  // ----- Cambiar de mes -----
+  document.getElementById('co-mes-anterior').addEventListener('click', () => {
+    mesCompartida = moverMes(mesCompartida, -1);
+    mostrarCompartida(id);
+  });
+  document.getElementById('co-mes-siguiente').addEventListener('click', () => {
+    mesCompartida = moverMes(mesCompartida, 1);
+    mostrarCompartida(id);
+  });
 
   // ----- Gastos -----
   let formaPago = 'medias';     // 'uno', 'medias' o 'mano'
@@ -385,12 +497,14 @@ function mostrarCompartida(id) {
     pagos = pagos.map(p => ({ ...p, nombre: datosIntegrante(integranteDelPago(comp, p)).nombre }));
 
     const categoria = comp.categorias.find(c => c.id === document.getElementById('co-categoria-gasto').value);
+    const fecha = document.getElementById('co-fecha-gasto').value || hoyTexto();
+    mesCompartida = fecha.slice(0, 7);   // después de guardar se ve el mes del gasto
     crear('gastos_compartidos', {
       compartida_id: id,
       monto: total,
       categoria_id: categoria.id,
       categoria_nombre: categoria.nombre,
-      fecha: document.getElementById('co-fecha-gasto').value || hoyTexto(),
+      fecha,
       nota: document.getElementById('co-nota-gasto').value.trim(),
       forma: formaPago,
       pagos,
