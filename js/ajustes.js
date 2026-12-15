@@ -76,6 +76,41 @@ function conConfirmacion(boton, textoConfirmar, accion) {
   });
 }
 
+// ----- Perfil: nombre y foto -----
+// Con este nombre y esta foto se van a firmar los cambios en Gastos comunes y Metas compartidas.
+
+// Achica la foto elegida a un cuadrado de 128 x 128 (recortando el centro) y la devuelve como texto JPG.
+// Así pesa muy poco (unos 5 a 10 KB) y se puede guardar y compartir sin problema.
+function fotoAchicada(archivo) {
+  return new Promise((resolver, rechazar) => {
+    const lector = new FileReader();
+    lector.onerror = () => rechazar(new Error('No se pudo leer la imagen'));
+    lector.onload = () => {
+      const img = new Image();
+      img.onerror = () => rechazar(new Error('Ese archivo no es una imagen'));
+      img.onload = () => {
+        const LADO = 128;
+        const recorte = Math.min(img.width, img.height);
+        const lienzo = document.createElement('canvas');
+        lienzo.width = LADO;
+        lienzo.height = LADO;
+        lienzo.getContext('2d').drawImage(img,
+          (img.width - recorte) / 2, (img.height - recorte) / 2, recorte, recorte,
+          0, 0, LADO, LADO);
+        resolver(lienzo.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = lector.result;
+    };
+    lector.readAsDataURL(archivo);
+  });
+}
+
+// Guarda cambios en el perfil (nombre y/o foto) junto con la fecha del cambio
+function guardarPerfil(cambios) {
+  estado.ajustes.perfil = { ...(estado.ajustes.perfil || {}), ...cambios, modificado: ahora() };
+  guardarDatos();
+}
+
 function mostrarAjustes() {
   const pantalla = document.getElementById('pantalla');
   categoriaEditando = null;
