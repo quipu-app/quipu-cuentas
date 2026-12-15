@@ -1,6 +1,6 @@
 // ===== Quipu Cuentas: tecla Ajustes =====
 
-const VERSION_APP = '1.0.6';
+const VERSION_APP = '1.0.7';
 let tipoAjustes = 'gasto';       // qué categorías se ven: 'gasto' o 'ingreso'
 let categoriaEditando = null;    // id de la categoría abierta para editar
 
