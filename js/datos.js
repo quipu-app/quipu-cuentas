@@ -65,6 +65,7 @@ function estadoVacio() {
     presupuestos: [],
     compartidas: [],
     gastos_compartidos: [],
+    aportes_pozo: [],
     ajustes: { sonido: true, volumen: 70, ultimo_cierre: null }
   };
 }
