@@ -313,6 +313,7 @@ let esperaNube = null;
 
 // Pide una sincronización en un ratito (si se hacen varios cambios seguidos, sincroniza una sola vez)
 function programarSincronizacion(id) {
+  verNovedades(id);   // si la estás mirando, sus novedades ya están vistas
   clearTimeout(esperaNube);
   esperaNube = setTimeout(() => sincronizarYMostrar(id), 800);
   clearInterval(relojNube);
@@ -335,3 +336,94 @@ async function sincronizarYMostrar(id) {
     if (estadoNube && document.body.contains(estadoNube)) estadoNube.textContent = NUBE.mensaje(e);
   }
 }
+
+// ---------- Avisos de novedades ----------
+// Cuando otro carga algo en una compartida, la pantallita lo cuenta, la lente destella
+// y la luz amarilla parpadea hasta que lo mirás. En Cuentas, la compartida muestra cuántas novedades tiene.
+
+// La pantallita escribe en mayúsculas y sin tildes
+const sinTildes = (texto) => String(texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+
+// "LU CARGO $8.000", "LU PUSO $50.000 AL POZO" o "3 NOVEDADES EN CASA"
+function textoNovedad(comp, nuevos) {
+  if (nuevos.length > 1) return nuevos.length + ' NOVEDADES EN ' + sinTildes(comp.nombre);
+  const registro = nuevos[0];
+  const quien = comp.integrantes.find(i => i.id === registro.cargado_por);
+  const nombre = sinTildes(quien ? quien.nombre : 'Alguien');
+  return registro.tipo === 'aporte'
+    ? nombre + ' PUSO ' + formatearMonto(registro.monto) + ' AL POZO'
+    : nombre + ' CARGO ' + formatearMonto(registro.monto);
+}
+
+function avisarNovedades(id, nuevos) {
+  const comp = buscar('compartidas', id);
+  if (!comp) return;
+  const texto = textoNovedad(comp, nuevos);
+  destelloLente();
+
+  // Si justo la estás mirando: aviso cortito y listo
+  if (compartidaAbierta === id) {
+    pantallita.textContent = texto;
+    luz('amarilla', true);
+    setTimeout(() => luz('amarilla', false), 3000);
+    return;
+  }
+
+  // Si no: queda anotado hasta que la abras
+  comp.sin_ver = (comp.sin_ver || 0) + nuevos.length;
+  guardarDatos();
+  pantallita.textContent = texto;
+  pantallita.classList.add('novedad');
+  pantallita.dataset.compartida = id;
+  luces.amarilla.classList.add('parpadeo');
+
+  // Si estás en Cuentas (y no escribiendo), se redibuja para mostrar el globito de novedades
+  const escribiendo = [...document.querySelectorAll('#pantalla .nueva-cat')].some(caja => !caja.hidden);
+  if (document.querySelector('.fila-compartida') && !escribiendo) mostrarCuentas();
+}
+
+// Al abrir una compartida, sus novedades quedan vistas
+function verNovedades(id) {
+  const comp = buscar('compartidas', id);
+  if (comp && comp.sin_ver) {
+    comp.sin_ver = 0;
+    guardarDatos();
+  }
+  if (pantallita.dataset.compartida === id) {
+    pantallita.classList.remove('novedad');
+    delete pantallita.dataset.compartida;
+    luces.amarilla.classList.remove('parpadeo');
+  }
+}
+
+// Se fija si hay novedades en las compartidas que no estás mirando
+async function revisarCompartidas() {
+  const conCodigo = listar('compartidas').filter(c => c.codigo && c.id !== compartidaAbierta);
+  for (const comp of conCodigo) {
+    try {
+      const { nuevos } = await sincronizarCompartida(comp.id);
+      if (nuevos.length > 0) avisarNovedades(comp.id, nuevos);
+    } catch (e) {
+      // Sin internet o la nube no respondió: se vuelve a probar en un rato
+    }
+  }
+}
+
+// Al abrir la app (después del saludo), cada minuto mientras está abierta, y al volver a ella
+window.addEventListener('load', () => {
+  setTimeout(revisarCompartidas, 4000);
+  setInterval(revisarCompartidas, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarCompartidas(); });
+
+  // Tocar la pantallita con una novedad abre esa compartida
+  pantallita.addEventListener('click', (evento) => {
+    if (!pantallita.classList.contains('novedad')) return;
+    evento.stopImmediatePropagation();   // que no abra el cierre de mes a la vez
+    const id = pantallita.dataset.compartida;
+    lente.classList.remove('dormida');
+    pantalla.classList.remove('apagada');
+    pantalla.scrollTop = 0;
+    ultimaFuncion = 'cuentas';
+    mostrarCompartida(id);
+  }, true);
+});
