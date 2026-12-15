@@ -79,29 +79,114 @@ function conConfirmacion(boton, textoConfirmar, accion) {
 // ----- Perfil: nombre y foto -----
 // Con este nombre y esta foto se van a firmar los cambios en Gastos comunes y Metas compartidas.
 
-// Achica la foto elegida a un cuadrado de 128 x 128 (recortando el centro) y la devuelve como texto JPG.
-// Así pesa muy poco (unos 5 a 10 KB) y se puede guardar y compartir sin problema.
-function fotoAchicada(archivo) {
+let editandoPerfil = false;     // true = se ven el campo del nombre y el botón Guardar
+let fotoPendiente = undefined;  // foto nueva elegida pero todavía sin guardar (undefined = sin cambios)
+
+// Muñequito que se muestra cuando todavía no hay foto
+const SILUETA_PERFIL = `
+  <svg viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="24" r="12" fill="#EAF4FB"/>
+    <path d="M10 60c0-13 10-21 22-21s22 8 22 21z" fill="#EAF4FB"/>
+  </svg>`;
+
+// Lo que va adentro del círculo: la foto, o el muñequito si no hay
+function contenidoFoto(foto) {
+  return foto ? `<img src="${foto}" alt="">` : SILUETA_PERFIL;
+}
+
+// Abre una ventana para acomodar la foto dentro del círculo (mover con el dedo y acercar)
+// y devuelve la parte elegida como imagen cuadrada de 256 x 256, nítida y liviana.
+// Si se cancela, devuelve null.
+function recortarFoto(archivo) {
   return new Promise((resolver, rechazar) => {
-    const lector = new FileReader();
-    lector.onerror = () => rechazar(new Error('No se pudo leer la imagen'));
-    lector.onload = () => {
-      const img = new Image();
-      img.onerror = () => rechazar(new Error('Ese archivo no es una imagen'));
-      img.onload = () => {
-        const LADO = 128;
-        const recorte = Math.min(img.width, img.height);
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); rechazar(new Error('Ese archivo no es una imagen')); };
+    img.onload = () => {
+      const VISOR = 220;                                       // tamaño del círculo en pantalla
+      const escalaBase = VISOR / Math.min(img.width, img.height); // así la foto cubre todo el círculo
+      let zoom = 1, x = 0, y = 0;                              // acercamiento y corrimiento elegidos
+
+      const capa = document.createElement('div');
+      capa.className = 'capa-recorte';
+      capa.innerHTML = `
+        <div class="caja-recorte">
+          <div class="titulo-recorte">Acomodá tu foto</div>
+          <div class="visor-recorte"><img src="${url}" alt="" draggable="false"></div>
+          <input type="range" class="zoom-recorte" min="1" max="4" step="0.01" value="1">
+          <div class="ayuda-recorte">Arrastrá para moverla · deslizá para acercar</div>
+          <div class="fila-botones">
+            <button class="btn-chico" data-accion="cancelar">Cancelar</button>
+            <button class="btn-chico" data-accion="usar">Usar foto</button>
+          </div>
+        </div>`;
+      document.body.appendChild(capa);
+
+      const visor = capa.querySelector('.visor-recorte');
+      const foto = visor.querySelector('img');
+      const deslizador = capa.querySelector('.zoom-recorte');
+
+      // Dibuja la foto con el zoom y el corrimiento actuales, sin dejar huecos en el círculo
+      function dibujar() {
+        const escala = escalaBase * zoom;
+        const maxX = (img.width * escala - VISOR) / 2;
+        const maxY = (img.height * escala - VISOR) / 2;
+        x = Math.min(maxX, Math.max(-maxX, x));
+        y = Math.min(maxY, Math.max(-maxY, y));
+        foto.style.width = img.width * escala + 'px';
+        foto.style.height = img.height * escala + 'px';
+        foto.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+      }
+      dibujar();
+
+      // Mover la foto con el dedo o el mouse
+      let anterior = null;
+      visor.addEventListener('pointerdown', (e) => {
+        anterior = { x: e.clientX, y: e.clientY };
+        visor.setPointerCapture(e.pointerId);
+      });
+      visor.addEventListener('pointermove', (e) => {
+        if (!anterior) return;
+        x += e.clientX - anterior.x;
+        y += e.clientY - anterior.y;
+        anterior = { x: e.clientX, y: e.clientY };
+        dibujar();
+      });
+      visor.addEventListener('pointerup', () => { anterior = null; });
+      visor.addEventListener('pointercancel', () => { anterior = null; });
+
+      // Acercar o alejar con la barrita
+      deslizador.addEventListener('input', () => {
+        zoom = Number(deslizador.value);
+        dibujar();
+      });
+
+      function cerrar(resultado) {
+        capa.remove();
+        URL.revokeObjectURL(url);
+        resolver(resultado);
+      }
+
+      capa.querySelector('[data-accion="cancelar"]').addEventListener('click', () => cerrar(null));
+      capa.querySelector('[data-accion="usar"]').addEventListener('click', () => {
+        // Qué parte de la foto original se ve dentro del círculo
+        const escala = escalaBase * zoom;
+        const lado = VISOR / escala;
+        const desdeX = img.width / 2 - x / escala - lado / 2;
+        const desdeY = img.height / 2 - y / escala - lado / 2;
+
+        const LADO_FINAL = 256;
         const lienzo = document.createElement('canvas');
-        lienzo.width = LADO;
-        lienzo.height = LADO;
-        lienzo.getContext('2d').drawImage(img,
-          (img.width - recorte) / 2, (img.height - recorte) / 2, recorte, recorte,
-          0, 0, LADO, LADO);
-        resolver(lienzo.toDataURL('image/jpeg', 0.8));
-      };
-      img.src = lector.result;
+        lienzo.width = LADO_FINAL;
+        lienzo.height = LADO_FINAL;
+        const ctx = lienzo.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';   // achica con buena calidad: no queda pixelada
+        ctx.drawImage(img, desdeX, desdeY, lado, lado, 0, 0, LADO_FINAL, LADO_FINAL);
+        cerrar(lienzo.toDataURL('image/jpeg', 0.85));
+      });
     };
-    lector.readAsDataURL(archivo);
+    img.src = url;
   });
 }
 
@@ -117,27 +202,32 @@ function mostrarAjustes() {
   const categorias = listar('categorias').filter(c => c.tipo === tipoAjustes);
   const ultima = estado.ajustes.ultima_importacion;
   const perfil = estado.ajustes.perfil || {};
-  const inicial = (perfil.nombre || '').trim().charAt(0).toUpperCase() || '?';
+  const editando = editandoPerfil || !perfil.nombre;   // sin nombre todavía: arranca para completar
+  const fotoVista = fotoPendiente !== undefined ? fotoPendiente : perfil.foto;
 
   pantalla.innerHTML = `
     <div class="form-cargar">
       <div class="titulo-pantalla"><span>Ajustes</span></div>
 
-      <div class="subtitulo">Tu perfil</div>
-      <div class="fila-perfil">
-        <button class="foto-perfil" id="aj-foto" title="Elegir foto">
-          ${perfil.foto ? `<img src="${perfil.foto}" alt="">` : `<span>${escapar(inicial)}</span>`}
-        </button>
+        <div class="tarjeta-perfil">
+        ${editando
+          ? `<button class="foto-perfil" id="aj-foto" title="Elegir foto">${contenidoFoto(fotoVista)}<span class="insignia-foto">✎</span></button>`
+          : `<div class="foto-perfil">${contenidoFoto(perfil.foto)}</div>`}
         <div class="datos-perfil">
-          <input id="aj-nombre-perfil" placeholder="Tu nombre" maxlength="20" autocomplete="off" value="${escapar(perfil.nombre || '')}">
-          <div class="dato-meta">Tocá el círculo para elegir tu foto. Con tu nombre y tu foto se firman los cambios que hagas en gastos y metas compartidas.</div>
+          ${editando ? `
+            <input id="aj-nombre-perfil" placeholder="Tu nombre" maxlength="20" autocomplete="off" value="${escapar(perfil.nombre || '')}">
+            <small>${perfil.nombre ? 'Tocá la foto para cambiarla' : 'Creá tu perfil: tocá el círculo para poner tu foto'}</small>` : `
+            <b class="nombre-perfil">${escapar(perfil.nombre)}</b>
+            <small>Tu perfil · así te ven en lo compartido</small>`}
         </div>
+        ${editando ? '' : '<button class="lapiz-perfil" id="aj-editar-perfil" title="Editar perfil">✎</button>'}
       </div>
-      <div class="fila-botones" style="justify-content:flex-start">
-        <button class="btn-chico" id="aj-guardar-perfil">Guardar perfil</button>
-        ${perfil.foto ? '<button class="btn-chico btn-peligro" id="aj-sacar-foto">Sacar foto</button>' : ''}
+      ${editando ? `
+      <div class="fila-botones">
+        ${perfil.nombre ? '<button class="btn-chico" id="aj-cancelar-perfil">Cancelar</button>' : ''}
+        <button class="btn-chico" id="aj-guardar-perfil">Guardar</button>
       </div>
-      <input type="file" id="aj-archivo-foto" accept="image/*" hidden>
+      <input type="file" id="aj-archivo-foto" accept="image/*" hidden>` : ''}
 
       <div class="subtitulo">Categorías</div>
       <div class="fila-tipo">
@@ -196,39 +286,55 @@ function mostrarAjustes() {
   const formNueva = document.getElementById('aj-form-nueva');
   const formEditar = document.getElementById('aj-form-editar');
 
-  // ----- Tu perfil -----
-  const archivoFoto = document.getElementById('aj-archivo-foto');
-  document.getElementById('aj-foto').addEventListener('click', () => archivoFoto.click());
-
-  archivoFoto.addEventListener('change', async () => {
-    const archivo = archivoFoto.files[0];
-    if (!archivo) return;
-    try {
-      const foto = await fotoAchicada(archivo);
-      // Si ya escribiste el nombre pero no lo guardaste, se guarda junto con la foto
-      const nombreEscrito = document.getElementById('aj-nombre-perfil').value.trim();
-      guardarPerfil(nombreEscrito ? { foto, nombre: nombreEscrito } : { foto });
-      mostrarAjustes();
-      avisoGuardado('FOTO LISTA');
-    } catch (e) {
-      error.textContent = e.message;
-    }
-  });
-
-  document.getElementById('aj-guardar-perfil').addEventListener('click', () => {
-    const nombre = document.getElementById('aj-nombre-perfil').value.trim();
-    if (!nombre) { error.textContent = 'Poné tu nombre'; return; }
-    guardarPerfil({ nombre });
-    mostrarAjustes();
-    avisoGuardado('PERFIL GUARDADO');
-  });
-
-  const botonSacarFoto = document.getElementById('aj-sacar-foto');
-  if (botonSacarFoto) {
-    botonSacarFoto.addEventListener('click', () => {
-      guardarPerfil({ foto: null });
+   // ----- Tu perfil -----
+  // Lapicito: pasa a modo edición
+  const botonEditarPerfil = document.getElementById('aj-editar-perfil');
+  if (botonEditarPerfil) {
+    botonEditarPerfil.addEventListener('click', () => {
+      editandoPerfil = true;
+      fotoPendiente = undefined;
       mostrarAjustes();
     });
+  }
+
+  // Modo edición: elegir foto, guardar o cancelar
+  const botonFoto = document.getElementById('aj-foto');
+  if (botonFoto) {
+    const archivoFoto = document.getElementById('aj-archivo-foto');
+    botonFoto.addEventListener('click', () => archivoFoto.click());
+
+    archivoFoto.addEventListener('change', async () => {
+      const archivo = archivoFoto.files[0];
+      archivoFoto.value = '';   // así se puede volver a elegir la misma foto
+      if (!archivo) return;
+      try {
+        const foto = await recortarFoto(archivo);
+        if (!foto) return;      // se canceló el recorte
+        fotoPendiente = foto;   // se guarda recién al tocar Guardar
+        botonFoto.innerHTML = contenidoFoto(foto) + '<span class="insignia-foto">✎</span>';
+      } catch (e) {
+        error.textContent = e.message;
+      }
+    });
+
+    document.getElementById('aj-guardar-perfil').addEventListener('click', () => {
+      const nombre = document.getElementById('aj-nombre-perfil').value.trim();
+      if (!nombre) { error.textContent = 'Poné tu nombre'; return; }
+      guardarPerfil(fotoPendiente !== undefined ? { nombre, foto: fotoPendiente } : { nombre });
+      editandoPerfil = false;
+      fotoPendiente = undefined;
+      mostrarAjustes();
+      avisoGuardado('PERFIL GUARDADO');
+    });
+
+    const botonCancelar = document.getElementById('aj-cancelar-perfil');
+    if (botonCancelar) {
+      botonCancelar.addEventListener('click', () => {
+        editandoPerfil = false;
+        fotoPendiente = undefined;
+        mostrarAjustes();
+      });
+    }
   }
 
   // ----- Gasto / ingreso -----
