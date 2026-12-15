@@ -3,7 +3,7 @@
 // Cuando hay internet, siempre baja lo último del repo y actualiza lo guardado.
 
 // Subí este número cuando publiques una versión nueva
-const CACHE_NAME = 'quipu-cuentas-v1.0.10';
+const CACHE_NAME = 'quipu-cuentas-v1.0.11';
 
 // Archivos propios que se guardan apenas se abre la app
 const ARCHIVOS_APP = [
@@ -24,7 +24,8 @@ const ARCHIVOS_APP = [
   './js/cierre.js',
   './js/ajustes.js',
   './js/importar.js',
-  './js/compartidas.js'
+  './js/compartidas.js',
+  './js/nube.js'
 ];
 
 // Sitios externos que también se guardan: la librería de Excel y la tipografía
