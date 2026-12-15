@@ -362,6 +362,20 @@
     .visor-recorte img { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; }
     .zoom-recorte { width: 220px; }
     .ayuda-recorte { font-size: 11px; font-weight: 700; color: #4a5a78; }
+    .avatar {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;
+      border-radius: 50%; border: 2px solid #14213d; color: #fff; font-weight: 800; background: #3B5E94;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .avatares { display: flex; }
+    .avatares .avatar + .avatar { margin-left: -8px; }
+    .lista-integrantes { display: flex; flex-wrap: wrap; gap: 10px; }
+    .integrante {
+      display: flex; flex-direction: column; align-items: center; gap: 3px; width: 60px;
+      background: none; border: none; padding: 0; cursor: pointer; font-family: inherit;
+      font-size: 11px; font-weight: 700; color: #14213d;
+    }
+    .integrante span:last-child { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .credito { text-align: center; font-size: 11px; font-weight: 700; color: #9DBBE0; margin-top: 6px; }
     .acciones-meta { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(20, 33, 61, 0.15); padding-top: 6px; }
     .fila-aporte { display: flex; gap: 6px; }
@@ -400,6 +414,7 @@
   <script src="js/cierre.js"></script>
   <script src="js/ajustes.js"></script>
   <script src="js/importar.js"></script>
+  <script src="js/compartidas.js"></script>
   <script>
     const pantalla = document.getElementById('pantalla');
     const pantallita = document.getElementById('pantallita');
