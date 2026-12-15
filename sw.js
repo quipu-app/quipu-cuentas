@@ -57,7 +57,8 @@ self.addEventListener('fetch', (event) => {
   if (EXTERNOS.includes(url.hostname)) {
     event.respondWith(
       caches.match(event.request).then((guardado) => guardado ||
-          fetch(event.request.url, { cache: 'no-cache' }).then((resp) => {
+          fetch(event.request.url, { cache: 'no-cache' })
+          .then((resp) => {
           const copia = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia));
           return resp;
