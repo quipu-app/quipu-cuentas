@@ -57,6 +57,39 @@ function guardarEnCompartida(id, cambios) {
   actualizar('compartidas', id, cambios);
 }
 
+// ---------- Gastos de una compartida ----------
+
+// Reparte un total (en centavos) en partes iguales; los centavos que sobran van a los primeros
+function partesIguales(total, cantidad) {
+  const base = Math.floor(total / cantidad);
+  let resto = total - base * cantidad;
+  return Array.from({ length: cantidad }, () => base + (resto-- > 0 ? 1 : 0));
+}
+
+// Gastos de una compartida, del más nuevo al más viejo
+function gastosDeCompartida(id) {
+  return listar('gastos_compartidos')
+    .filter(g => g.compartida_id === id)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado.localeCompare(a.creado));
+}
+
+// Busca un integrante; si ya no está en la compartida, usa el nombre que quedó guardado en el gasto
+function integranteDelPago(comp, pago) {
+  return comp.integrantes.find(i => i.id === pago.integrante_id)
+    || { id: pago.integrante_id, nombre: pago.nombre || 'Ex integrante', foto: null };
+}
+
+// Cómo se pagó, en palabras: "Pagó Lu", "A medias entre 2", "Eric $10.000 · Lu $5.000"
+function descripcionPago(comp, gasto) {
+  const nombre = (pago) => {
+    const integrante = integranteDelPago(comp, pago);
+    return esYo(integrante) ? 'vos' : datosIntegrante(integrante).nombre;
+  };
+  if (gasto.forma === 'uno') return 'Pagó ' + nombre(gasto.pagos[0]);
+  if (gasto.forma === 'medias') return 'A medias entre ' + gasto.pagos.length;
+  return gasto.pagos.map(p => nombre(p) + ' ' + formatearMonto(p.monto)).join(' · ');
+}
+
 // ---------- Dibujitos ----------
 
 // Circulito con la foto, o con la inicial sobre un color si no hay foto
@@ -134,6 +167,8 @@ function mostrarCompartida(id) {
   const recienAbierta = compartidaAbierta !== id;   // si venís de Cuentas, arranca desde arriba
   compartidaAbierta = id;
   categoriaCompEditando = null;
+  const gastos = gastosDeCompartida(id);
+  const yo = comp.integrantes.find(esYo) || comp.integrantes[0];
 
   const pantalla = document.getElementById('pantalla');
   pantalla.innerHTML = `
@@ -141,6 +176,66 @@ function mostrarCompartida(id) {
       <div class="titulo-pantalla">
         <span>${escapar(comp.nombre)}</span>
         <button class="btn-chico" id="co-volver">← Cuentas</button>
+      </div>
+
+      <div class="subtitulo">Gastos</div>
+      <div class="fila-botones" style="justify-content:flex-start">
+        <button class="btn-chico" id="co-nuevo-gasto">+ Gasto</button>
+      </div>
+      <div class="nueva-cat" id="co-form-gasto" hidden>
+        <input id="co-monto" class="monto" inputmode="decimal" placeholder="$ 0" autocomplete="off">
+        <select id="co-categoria-gasto">
+          ${comp.categorias.map(c => `<option value="${c.id}">${escapar(c.nombre)}</option>`).join('')}
+        </select>
+        <label>Fecha <input id="co-fecha-gasto" type="date" value="${hoyTexto()}"></label>
+        <input id="co-nota-gasto" placeholder="Nota (opcional)" maxlength="40" autocomplete="off">
+        <b>¿Cómo se pagó?</b>
+        <div class="fila-tipo">
+          <button class="btn-tipo" data-forma="uno">Lo pagó uno</button>
+          <button class="btn-tipo activo" data-forma="medias">A medias</button>
+          <button class="btn-tipo" data-forma="mano">A mano</button>
+        </div>
+        <div class="lista-integrantes" id="co-pago-uno" hidden>
+          ${comp.integrantes.map((i, n) => `
+            <button class="integrante pagador ${i.id === yo.id ? 'elegido' : ''}" data-pagador="${i.id}">
+              ${avatarIntegrante(i, n, 36)}
+              <span>${esYo(i) ? 'Vos' : escapar(datosIntegrante(i).nombre)}</span>
+            </button>`).join('')}
+        </div>
+        <div class="dato-meta" id="co-pago-medias"></div>
+        <div class="lista-partes" id="co-pago-mano" hidden>
+          ${comp.integrantes.map((i, n) => `
+            <label class="fila-parte">
+              ${avatarIntegrante(i, n, 28)}
+              <span class="nombre-parte">${esYo(i) ? 'Vos' : escapar(datosIntegrante(i).nombre)}</span>
+              <input data-parte="${i.id}" inputmode="decimal" placeholder="$ 0" autocomplete="off">
+            </label>`).join('')}
+        </div>
+        <div class="dato-meta" id="co-resto-mano"></div>
+        <button class="btn-chico" id="co-guardar-gasto">Guardar gasto</button>
+      </div>
+      <div class="lista-movs">
+        ${gastos.length === 0 ? '<div class="vacio">Todavía no hay gastos cargados</div>' : ''}
+        ${gastos.slice(0, 40).map(g => `
+          <button class="fila-mov" data-gasto="${g.id}">
+            <span class="avatares">${g.pagos.map(p => {
+              const integrante = integranteDelPago(comp, p);
+              return avatarIntegrante(integrante, Math.max(0, comp.integrantes.indexOf(integrante)), 22);
+            }).join('')}</span>
+            <span class="info">
+              <b>${escapar((comp.categorias.find(c => c.id === g.categoria_id) || { nombre: g.categoria_nombre }).nombre)}</b>
+              <small>${fechaCorta(g.fecha)} · ${escapar(descripcionPago(comp, g))}${g.nota ? ' · ' + escapar(g.nota) : ''}</small>
+            </span>
+            <span class="importe">${formatearMonto(g.monto)}</span>
+          </button>`).join('')}
+      </div>
+      <div class="nueva-cat" id="co-caja-gasto" hidden>
+        <b id="co-gasto-elegido"></b>
+        <span class="dato-meta" id="co-gasto-detalle"></span>
+        <div class="fila-botones">
+          <button class="btn-chico" id="co-cerrar-gasto">Cerrar</button>
+          <button class="btn-chico btn-peligro" id="co-borrar-gasto">Borrar gasto</button>
+        </div>
       </div>
 
       <div class="subtitulo">Integrantes</div>
@@ -209,7 +304,7 @@ function mostrarCompartida(id) {
 
   const error = document.getElementById('co-error');
   // Abre una caja y cierra las demás, para que no se amontonen
-  const cajas = ['co-form-integrante', 'co-caja-integrante', 'co-form-categoria', 'co-form-editar-categoria', 'co-form-renombrar'];
+  const cajas = ['co-form-gasto', 'co-caja-gasto', 'co-form-integrante', 'co-caja-integrante', 'co-form-categoria', 'co-form-editar-categoria', 'co-form-renombrar'];
   function abrirCaja(idCaja) {
     cajas.forEach(otra => {
       const caja = document.getElementById(otra);
@@ -219,6 +314,115 @@ function mostrarCompartida(id) {
   }
 
   document.getElementById('co-volver').addEventListener('click', () => mostrarCuentas());
+
+  // ----- Gastos -----
+  let formaPago = 'medias';     // 'uno', 'medias' o 'mano'
+  let pagadorUno = yo.id;       // quién pagó, cuando lo pagó uno solo
+  let gastoElegido = null;
+
+  const montoGasto = () => aCentavos(leerMonto(document.getElementById('co-monto').value));
+  const partesMano = () => [...pantalla.querySelectorAll('[data-parte]')]
+    .map(campo => ({ integrante_id: campo.dataset.parte, monto: aCentavos(leerMonto(campo.value || '0')) }));
+
+  // Muestra la parte del formulario que corresponde a la forma de pago elegida, con sus cuentas
+  function actualizarReparto() {
+    ['uno', 'medias', 'mano'].forEach(f => { document.getElementById('co-pago-' + f).hidden = f !== formaPago; });
+    pantalla.querySelectorAll('[data-forma]').forEach(b => b.classList.toggle('activo', b.dataset.forma === formaPago));
+    pantalla.querySelectorAll('[data-pagador]').forEach(b => b.classList.toggle('elegido', b.dataset.pagador === pagadorUno));
+
+    const total = montoGasto();
+    const cantidad = comp.integrantes.length;
+    const textoMedias = document.getElementById('co-pago-medias');
+    const textoResto = document.getElementById('co-resto-mano');
+    textoMedias.textContent = '';
+    textoResto.textContent = '';
+
+    if (formaPago === 'medias') {
+      if (cantidad < 2) textoMedias.textContent = 'Sumá al menos otro integrante para dividir a medias';
+      else if (total > 0) textoMedias.textContent = formatearMonto(partesIguales(total, cantidad)[cantidad - 1]) + ' cada uno, entre ' + cantidad;
+      else textoMedias.textContent = 'Se divide en partes iguales entre los ' + cantidad;
+    }
+    if (formaPago === 'mano' && total > 0) {
+      const puesto = partesMano().reduce((suma, p) => suma + p.monto, 0);
+      textoResto.textContent = puesto === total ? 'Cierra justo'
+        : puesto < total ? 'Faltan ' + formatearMonto(total - puesto)
+        : 'Se pasa por ' + formatearMonto(puesto - total);
+    }
+  }
+
+  document.getElementById('co-nuevo-gasto').addEventListener('click', () => {
+    abrirCaja('co-form-gasto');
+    actualizarReparto();
+    document.getElementById('co-monto').focus();
+  });
+
+  pantalla.querySelectorAll('[data-forma]').forEach(boton => {
+    boton.addEventListener('click', () => { formaPago = boton.dataset.forma; actualizarReparto(); });
+  });
+  pantalla.querySelectorAll('[data-pagador]').forEach(boton => {
+    boton.addEventListener('click', () => { pagadorUno = boton.dataset.pagador; actualizarReparto(); });
+  });
+  document.getElementById('co-monto').addEventListener('input', actualizarReparto);
+  pantalla.querySelectorAll('[data-parte]').forEach(campo => campo.addEventListener('input', actualizarReparto));
+
+  document.getElementById('co-guardar-gasto').addEventListener('click', () => {
+    const total = montoGasto();
+    if (total <= 0) { error.textContent = 'Poné el monto del gasto'; return; }
+
+    let pagos;
+    if (formaPago === 'uno') {
+      pagos = [{ integrante_id: pagadorUno, monto: total }];
+    } else if (formaPago === 'medias') {
+      if (comp.integrantes.length < 2) { error.textContent = 'Para dividir a medias tiene que haber al menos dos integrantes'; return; }
+      const partes = partesIguales(total, comp.integrantes.length);
+      pagos = comp.integrantes.map((i, n) => ({ integrante_id: i.id, monto: partes[n] }));
+    } else {
+      pagos = partesMano().filter(p => p.monto > 0);
+      const puesto = pagos.reduce((suma, p) => suma + p.monto, 0);
+      if (puesto !== total) { error.textContent = 'Lo que puso cada uno tiene que sumar ' + formatearMonto(total); return; }
+    }
+    // Cada pago guarda también el nombre, por si esa persona después sale de la compartida
+    pagos = pagos.map(p => ({ ...p, nombre: datosIntegrante(integranteDelPago(comp, p)).nombre }));
+
+    const categoria = comp.categorias.find(c => c.id === document.getElementById('co-categoria-gasto').value);
+    crear('gastos_compartidos', {
+      compartida_id: id,
+      monto: total,
+      categoria_id: categoria.id,
+      categoria_nombre: categoria.nombre,
+      fecha: document.getElementById('co-fecha-gasto').value || hoyTexto(),
+      nota: document.getElementById('co-nota-gasto').value.trim(),
+      forma: formaPago,
+      pagos,
+      cargado_por: idDeMiPerfil()
+    });
+    mostrarCompartida(id);
+    avisoGuardado('GASTO GUARDADO');
+  });
+
+  // Tocar un gasto: ver el detalle y poder borrarlo
+  pantalla.querySelectorAll('[data-gasto]').forEach(fila => {
+    fila.addEventListener('click', () => {
+      const gasto = gastos.find(g => g.id === fila.dataset.gasto);
+      gastoElegido = gasto.id;
+      const quien = comp.integrantes.find(i => i.id === gasto.cargado_por);
+      document.getElementById('co-gasto-elegido').textContent =
+        (comp.categorias.find(c => c.id === gasto.categoria_id) || { nombre: gasto.categoria_nombre }).nombre + ' · ' + formatearMonto(gasto.monto);
+      document.getElementById('co-gasto-detalle').textContent =
+        descripcionPago(comp, gasto) + ' · cargado por ' + (quien ? (esYo(quien) ? 'vos' : datosIntegrante(quien).nombre) : 'alguien') + ' el ' + fechaCorta(gasto.creado.slice(0, 10));
+      const borrarGasto = document.getElementById('co-borrar-gasto');
+      borrarGasto.textContent = 'Borrar gasto';
+      delete borrarGasto.dataset.confirmado;
+      if (document.getElementById('co-caja-gasto').hidden) abrirCaja('co-caja-gasto');
+    });
+  });
+
+  document.getElementById('co-cerrar-gasto').addEventListener('click', () => abrirCaja(null));
+  conConfirmacion(document.getElementById('co-borrar-gasto'), '¿Seguro? Tocá de nuevo', () => {
+    borrar('gastos_compartidos', gastoElegido);
+    mostrarCompartida(id);
+    avisoGuardado('GASTO BORRADO');
+  });
 
   // ----- Integrantes -----
   document.getElementById('co-nuevo-integrante').addEventListener('click', () => {
@@ -240,7 +444,7 @@ function mostrarCompartida(id) {
   });
 
   let integranteElegido = null;
-  pantalla.querySelectorAll('.integrante').forEach(boton => {
+  pantalla.querySelectorAll('.integrante[data-integrante]').forEach(boton => {
     boton.addEventListener('click', () => {
       const integrante = comp.integrantes.find(i => i.id === boton.dataset.integrante);
       if (esYo(integrante)) {
