@@ -211,7 +211,7 @@ function bloqueCompartidas() {
     <div class="lista-cuentas">
       ${compartidas.map(c => `
         <button class="fila-cuenta fila-compartida" data-compartida="${c.id}">
-          <span>${escapar(c.nombre)}</span>
+          <span>${escapar(c.nombre)}${c.sin_ver ? ` <span class="globito">${c.sin_ver} nueva${c.sin_ver > 1 ? 's' : ''}</span>` : ''}</span>
           <span class="avatares">${c.integrantes.slice(0, 4).map((i, n) => avatarIntegrante(i, n, 24)).join('')}</span>
         </button>`).join('')}
     </div>
