@@ -3,7 +3,8 @@
 // y sus propias categorías. Vive dentro de la tecla Cuentas, debajo de las cuentas personales.
 
 let compartidaAbierta = null;      // id de la cuenta compartida que se está viendo
-let mesCompartida = null;          // mes que se está viendo en la compartida, 'AAAA-MM' // id de la categoría compartida abierta para editar
+let categoriaCompEditando = null;  // id de la categoría compartida abierta para editar
+let mesCompartida = null;          // mes que se está viendo en la compartida, 'AAAA-MM'
 
 // Categorías con las que arranca toda cuenta compartida (después se editan)
 const CATEGORIAS_COMPARTIDA_INICIALES = [
@@ -75,6 +76,7 @@ function gastosDeCompartida(id) {
 
 // Busca un integrante; si ya no está en la compartida, usa el nombre que quedó guardado en el gasto
 function integranteDelPago(comp, pago) {
+  if (pago.integrante_id === 'pozo') return { id: 'pozo', nombre: 'Pozo', foto: null };
   return comp.integrantes.find(i => i.id === pago.integrante_id)
     || { id: pago.integrante_id, nombre: pago.nombre || 'Ex integrante', foto: null };
 }
@@ -85,20 +87,47 @@ function descripcionPago(comp, gasto) {
     const integrante = integranteDelPago(comp, pago);
     return esYo(integrante) ? 'vos' : datosIntegrante(integrante).nombre;
   };
+  if (gasto.forma === 'pozo') return 'Del pozo';
   if (gasto.forma === 'uno') return 'Pagó ' + nombre(gasto.pagos[0]);
   if (gasto.forma === 'medias') return 'A medias entre ' + gasto.pagos.length;
   return gasto.pagos.map(p => nombre(p) + ' ' + formatearMonto(p.monto)).join(' · ');
 }
+
+// ---------- El pozo de una compartida ----------
+// Un pozo es plata que juntan entre todos (por ejemplo, para un viaje), con una meta opcional.
+// Los aportes suman al pozo y los gastos "del pozo" se pagan con esa plata.
+
+const COLOR_POZO = '#EFC13F';
+
+function aportesDeCompartida(id) {
+  return listar('aportes_pozo')
+    .filter(a => a.compartida_id === id)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado.localeCompare(a.creado));
+}
+
+// Cuánto se juntó, cuánto se gastó del pozo y cuánto queda (todo en centavos, desde que se armó)
+function estadoDelPozo(comp) {
+  const aportes = aportesDeCompartida(comp.id);
+  const juntado = aportes.reduce((suma, a) => suma + a.monto, 0);
+  const gastado = gastosDeCompartida(comp.id)
+    .filter(g => g.forma === 'pozo')
+    .reduce((suma, g) => suma + g.monto, 0);
+  const porPersona = new Map();
+  aportes.forEach(a => porPersona.set(a.integrante_id, (porPersona.get(a.integrante_id) || 0) + a.monto));
+  return { aportes, juntado, gastado, queda: juntado - gastado, porPersona };
+}
+
 // ---------- Tablero de una compartida ----------
 
 // Color fijo de cada integrante (el mismo de su circulito), para los gráficos
 function colorIntegrante(comp, integranteId) {
+  if (integranteId === 'pozo') return COLOR_POZO;
   const posicion = comp.integrantes.findIndex(i => i.id === integranteId);
   return posicion < 0 ? '#9C9EA6' : COLORES_INTEGRANTES[posicion % COLORES_INTEGRANTES.length];
 }
 
 // Suma lo que puso cada uno y lo gastado en cada categoría (con lo que puso cada uno adentro)
-function resumenDelMes(comp, gastosMes) {
+function resumenDelMes(comp, gastosMes, aportesMes = []) {
   const porPersona = new Map();     // id del integrante -> centavos
   const porCategoria = new Map();   // id de categoría -> { nombre, color, total, personas }
   const nombresViejos = new Map();  // para quienes ya salieron de la compartida
@@ -112,10 +141,17 @@ function resumenDelMes(comp, gastosMes) {
     const categoria = porCategoria.get(cat.id);
     categoria.total += g.monto;
     g.pagos.forEach(p => {
-      porPersona.set(p.integrante_id, (porPersona.get(p.integrante_id) || 0) + p.monto);
       categoria.personas.set(p.integrante_id, (categoria.personas.get(p.integrante_id) || 0) + p.monto);
+      if (p.integrante_id === 'pozo') return;   // lo pagó el pozo, no una persona
+      porPersona.set(p.integrante_id, (porPersona.get(p.integrante_id) || 0) + p.monto);
       if (p.nombre) nombresViejos.set(p.integrante_id, p.nombre);
     });
+  });
+
+  // Lo que cada uno puso en el pozo este mes también es plata que puso
+  aportesMes.forEach(a => {
+    porPersona.set(a.integrante_id, (porPersona.get(a.integrante_id) || 0) + a.monto);
+    if (a.nombre) nombresViejos.set(a.integrante_id, a.nombre);
   });
 
   // Todos los integrantes (aunque no hayan puesto nada) y quienes salieron pero pagaron algo
@@ -146,10 +182,14 @@ function fraseParejos(personas) {
   if (conPlata[0].monto === conPlata[conPlata.length - 1].monto) return 'Van parejos este mes';
   return 'Quien más puso este mes: ' + nombre(conPlata[0]);
 }
+
 // ---------- Dibujitos ----------
 
 // Circulito con la foto, o con la inicial sobre un color si no hay foto
 function avatarIntegrante(integrante, posicion, tamano = 34) {
+  if (integrante.id === 'pozo') {
+    return `<span class="avatar" style="width:${tamano}px;height:${tamano}px;font-size:${Math.round(tamano * 0.4)}px;background:${COLOR_POZO};color:#14213d">$</span>`;
+  }
   const { nombre, foto } = datosIntegrante(integrante);
   const estilo = `width:${tamano}px;height:${tamano}px;font-size:${Math.round(tamano * 0.45)}px`;
   if (foto) return `<span class="avatar" style="${estilo}"><img src="${foto}" alt=""></span>`;
@@ -225,7 +265,9 @@ function mostrarCompartida(id) {
   categoriaCompEditando = null;
   if (recienAbierta || !mesCompartida) mesCompartida = mesActual();
   const gastos = gastosDeCompartida(id).filter(g => g.fecha.startsWith(mesCompartida));
-  const resumen = resumenDelMes(comp, gastos);
+  const pozo = comp.pozo ? estadoDelPozo(comp) : null;
+  const aportesMes = pozo ? pozo.aportes.filter(a => a.fecha.startsWith(mesCompartida)) : [];
+  const resumen = resumenDelMes(comp, gastos, aportesMes);
   const mayorPersona = Math.max(1, ...resumen.personas.map(p => p.monto));
   const mayorCategoria = Math.max(1, ...resumen.categorias.map(c => c.total));
   const frase = fraseParejos(resumen.personas);
@@ -238,13 +280,14 @@ function mostrarCompartida(id) {
         <span>${escapar(comp.nombre)}</span>
         <button class="btn-chico" id="co-volver">← Cuentas</button>
       </div>
-            <div class="selector-mes">
+
+      <div class="selector-mes">
         <button class="flecha" id="co-mes-anterior">◀</button>
         <span>${nombreMes(mesCompartida)}</span>
         <button class="flecha" id="co-mes-siguiente">▶</button>
       </div>
 
-      ${resumen.total > 0 ? `
+      ${resumen.total > 0 || aportesMes.length > 0 ? `
       <div class="fila-total">
         <span>Gastaron en total</span>
         <span>${formatearMonto(resumen.total)}</span>
@@ -279,7 +322,70 @@ function mostrarCompartida(id) {
       <div class="leyenda-personas">
         ${resumen.personas.filter(p => p.monto > 0).map(p => `
           <span><i style="background:${colorIntegrante(comp, p.integrante.id)}"></i>${esYo(p.integrante) ? 'Vos' : escapar(datosIntegrante(p.integrante).nombre)}</span>`).join('')}
+        ${gastos.some(g => g.forma === 'pozo') ? `<span><i style="background:${COLOR_POZO}"></i>Pozo</span>` : ''}
       </div>` : ''}
+
+      <div class="subtitulo">Pozo</div>
+      ${pozo ? `
+      <div class="tarjeta-meta ${comp.pozo.meta && pozo.juntado >= comp.pozo.meta ? 'cumplida' : ''}">
+        <span class="fila-meta"><span>${escapar(comp.pozo.nombre || 'Pozo')}</span><span>${comp.pozo.meta ? Math.min(100, Math.round(pozo.juntado / comp.pozo.meta * 100)) + '%' : ''}</span></span>
+        ${comp.pozo.meta ? `<span class="barra-meta"><span style="width:${Math.min(100, Math.round(pozo.juntado / comp.pozo.meta * 100))}%; background:${COLOR_POZO}"></span></span>` : ''}
+        <span class="dato-meta">Juntaron ${formatearMonto(pozo.juntado)}${comp.pozo.meta ? ' de ' + formatearMonto(comp.pozo.meta) : ''}${pozo.gastado > 0 ? ' · gastaron ' + formatearMonto(pozo.gastado) : ''}</span>
+        <span class="fila-meta"><span>Queda en el pozo</span><span class="${pozo.queda < 0 ? 'negativo' : ''}">${formatearMonto(pozo.queda)}</span></span>
+        <div class="aportes-personas">
+          ${comp.integrantes.map((i, n) => `
+            <span class="aporte-persona">${avatarIntegrante(i, n, 24)}<b>${formatearMonto(pozo.porPersona.get(i.id) || 0)}</b></span>`).join('')}
+        </div>
+      </div>
+      <div class="fila-botones" style="justify-content:flex-start">
+        <button class="btn-chico" id="co-nuevo-aporte">+ Aporte</button>
+        <button class="btn-chico" id="co-editar-pozo">Editar pozo</button>
+      </div>` : `
+      <div class="dato-meta">¿Juntan plata para algo, como un viaje? Armá un pozo con una meta y cada uno va poniendo.</div>
+      <div class="fila-botones" style="justify-content:flex-start">
+        <button class="btn-chico" id="co-editar-pozo">+ Armar pozo</button>
+      </div>`}
+      <div class="nueva-cat" id="co-form-pozo" hidden>
+        <input id="co-nombre-pozo" placeholder="¿Para qué es? (ej. Viaje a Bariloche)" maxlength="30" autocomplete="off" value="${escapar(comp.pozo ? comp.pozo.nombre || '' : '')}">
+        <input id="co-meta-pozo" inputmode="decimal" placeholder="Meta en $ (opcional)" autocomplete="off" value="${comp.pozo && comp.pozo.meta ? aPesos(comp.pozo.meta).toLocaleString('es-AR') : ''}">
+        <div class="fila-botones">
+          ${comp.pozo ? '<button class="btn-chico btn-peligro" id="co-borrar-pozo">Borrar pozo</button>' : ''}
+          <button class="btn-chico" id="co-guardar-pozo">${comp.pozo ? 'Guardar' : 'Armar pozo'}</button>
+        </div>
+      </div>
+      <div class="nueva-cat" id="co-form-aporte" hidden>
+        <input id="co-monto-aporte" class="monto" inputmode="decimal" placeholder="$ 0" autocomplete="off">
+        <b>¿Quién lo puso?</b>
+        <div class="lista-integrantes">
+          ${comp.integrantes.map((i, n) => `
+            <button class="integrante pagador ${i.id === yo.id ? 'elegido' : ''}" data-aportante="${i.id}">
+              ${avatarIntegrante(i, n, 36)}
+              <span>${esYo(i) ? 'Vos' : escapar(datosIntegrante(i).nombre)}</span>
+            </button>`).join('')}
+        </div>
+        <label>Fecha <input id="co-fecha-aporte" type="date" value="${hoyTexto()}"></label>
+        <button class="btn-chico" id="co-guardar-aporte">Guardar aporte</button>
+      </div>
+      ${aportesMes.length > 0 ? `
+      <div class="lista-movs">
+        ${aportesMes.map(a => {
+          const integrante = comp.integrantes.find(i => i.id === a.integrante_id) || { id: a.integrante_id, nombre: a.nombre || 'Ex integrante', foto: null };
+          return `
+          <button class="fila-mov" data-aporte="${a.id}">
+            <span class="avatares">${avatarIntegrante(integrante, Math.max(0, comp.integrantes.indexOf(integrante)), 22)}</span>
+            <span class="info"><b>Aporte al pozo</b><small>${fechaCorta(a.fecha)} · ${esYo(integrante) ? 'vos' : escapar(datosIntegrante(integrante).nombre)}</small></span>
+            <span class="importe positivo">+${formatearMonto(a.monto)}</span>
+          </button>`;
+        }).join('')}
+      </div>` : ''}
+      <div class="nueva-cat" id="co-caja-aporte" hidden>
+        <b id="co-aporte-elegido"></b>
+        <div class="fila-botones">
+          <button class="btn-chico" id="co-cerrar-aporte">Cerrar</button>
+          <button class="btn-chico btn-peligro" id="co-borrar-aporte">Borrar aporte</button>
+        </div>
+      </div>
+
       <div class="subtitulo">Gastos</div>
       <div class="fila-botones" style="justify-content:flex-start">
         <button class="btn-chico" id="co-nuevo-gasto">+ Gasto</button>
@@ -293,9 +399,10 @@ function mostrarCompartida(id) {
         <input id="co-nota-gasto" placeholder="Nota (opcional)" maxlength="40" autocomplete="off">
         <b>¿Cómo se pagó?</b>
         <div class="fila-tipo">
-          <button class="btn-tipo" data-forma="uno">Lo pagó uno</button>
+          <button class="btn-tipo" data-forma="uno">Uno solo</button>
           <button class="btn-tipo activo" data-forma="medias">A medias</button>
           <button class="btn-tipo" data-forma="mano">A mano</button>
+          ${pozo ? '<button class="btn-tipo" data-forma="pozo">Del pozo</button>' : ''}
         </div>
         <div class="lista-integrantes" id="co-pago-uno" hidden>
           ${comp.integrantes.map((i, n) => `
@@ -314,6 +421,7 @@ function mostrarCompartida(id) {
             </label>`).join('')}
         </div>
         <div class="dato-meta" id="co-resto-mano"></div>
+        <div class="dato-meta" id="co-pago-pozo" hidden></div>
         <button class="btn-chico" id="co-guardar-gasto">Guardar gasto</button>
       </div>
       <div class="lista-movs">
@@ -406,7 +514,7 @@ function mostrarCompartida(id) {
 
   const error = document.getElementById('co-error');
   // Abre una caja y cierra las demás, para que no se amontonen
-  const cajas = ['co-form-gasto', 'co-caja-gasto', 'co-form-integrante', 'co-caja-integrante', 'co-form-categoria', 'co-form-editar-categoria', 'co-form-renombrar'];
+  const cajas = ['co-form-pozo', 'co-form-aporte', 'co-caja-aporte', 'co-form-gasto', 'co-caja-gasto', 'co-form-integrante', 'co-caja-integrante', 'co-form-categoria', 'co-form-editar-categoria', 'co-form-renombrar'];
   function abrirCaja(idCaja) {
     cajas.forEach(otra => {
       const caja = document.getElementById(otra);
@@ -416,7 +524,7 @@ function mostrarCompartida(id) {
   }
 
   document.getElementById('co-volver').addEventListener('click', () => mostrarCuentas());
-  
+
   // ----- Cambiar de mes -----
   document.getElementById('co-mes-anterior').addEventListener('click', () => {
     mesCompartida = moverMes(mesCompartida, -1);
@@ -425,6 +533,86 @@ function mostrarCompartida(id) {
   document.getElementById('co-mes-siguiente').addEventListener('click', () => {
     mesCompartida = moverMes(mesCompartida, 1);
     mostrarCompartida(id);
+  });
+
+  // ----- Pozo -----
+  document.getElementById('co-editar-pozo').addEventListener('click', () => {
+    abrirCaja('co-form-pozo');
+    document.getElementById('co-nombre-pozo').focus();
+  });
+
+  document.getElementById('co-guardar-pozo').addEventListener('click', () => {
+    const nombre = document.getElementById('co-nombre-pozo').value.trim();
+    const textoMeta = document.getElementById('co-meta-pozo').value.trim();
+    const meta = textoMeta ? aCentavos(leerMonto(textoMeta)) : 0;
+    if (textoMeta && meta <= 0) { error.textContent = 'La meta tiene que ser un monto mayor a cero'; return; }
+    const habiaPozo = !!comp.pozo;
+    guardarEnCompartida(id, { pozo: { nombre: nombre || 'Pozo', meta, creado: comp.pozo ? comp.pozo.creado : ahora() } });
+    mostrarCompartida(id);
+    avisoGuardado(habiaPozo ? 'POZO GUARDADO' : 'POZO ARMADO');
+  });
+
+  const botonBorrarPozo = document.getElementById('co-borrar-pozo');
+  if (botonBorrarPozo) {
+    conConfirmacion(botonBorrarPozo, '¿Seguro? Tocá de nuevo', () => {
+      // Se borran también sus aportes; los gastos que se pagaron del pozo quedan registrados
+      pozo.aportes.forEach(a => borrar('aportes_pozo', a.id));
+      guardarEnCompartida(id, { pozo: null });
+      mostrarCompartida(id);
+      avisoGuardado('POZO BORRADO');
+    });
+  }
+
+  let aportante = yo.id;
+  let aporteElegido = null;
+  const botonAporte = document.getElementById('co-nuevo-aporte');
+  if (botonAporte) {
+    botonAporte.addEventListener('click', () => {
+      abrirCaja('co-form-aporte');
+      document.getElementById('co-monto-aporte').focus();
+    });
+    pantalla.querySelectorAll('[data-aportante]').forEach(boton => {
+      boton.addEventListener('click', () => {
+        aportante = boton.dataset.aportante;
+        pantalla.querySelectorAll('[data-aportante]').forEach(b => b.classList.toggle('elegido', b.dataset.aportante === aportante));
+      });
+    });
+    document.getElementById('co-guardar-aporte').addEventListener('click', () => {
+      const monto = aCentavos(leerMonto(document.getElementById('co-monto-aporte').value));
+      if (monto <= 0) { error.textContent = 'Poné cuánto puso'; return; }
+      const fecha = document.getElementById('co-fecha-aporte').value || hoyTexto();
+      const quien = comp.integrantes.find(i => i.id === aportante);
+      crear('aportes_pozo', {
+        compartida_id: id,
+        integrante_id: aportante,
+        nombre: datosIntegrante(quien).nombre,
+        monto,
+        fecha,
+        cargado_por: idDeMiPerfil()
+      });
+      mesCompartida = fecha.slice(0, 7);
+      mostrarCompartida(id);
+      const nuevo = estadoDelPozo(buscar('compartidas', id));
+      avisoGuardado(comp.pozo.meta && nuevo.juntado >= comp.pozo.meta ? 'META CUMPLIDA' : 'APORTE GUARDADO');
+    });
+  }
+
+  pantalla.querySelectorAll('[data-aporte]').forEach(fila => {
+    fila.addEventListener('click', () => {
+      const aporte = pozo.aportes.find(a => a.id === fila.dataset.aporte);
+      aporteElegido = aporte.id;
+      document.getElementById('co-aporte-elegido').textContent = 'Aporte de ' + formatearMonto(aporte.monto) + ' del ' + fechaCorta(aporte.fecha);
+      const borrarAporte = document.getElementById('co-borrar-aporte');
+      borrarAporte.textContent = 'Borrar aporte';
+      delete borrarAporte.dataset.confirmado;
+      if (document.getElementById('co-caja-aporte').hidden) abrirCaja('co-caja-aporte');
+    });
+  });
+  document.getElementById('co-cerrar-aporte').addEventListener('click', () => abrirCaja(null));
+  conConfirmacion(document.getElementById('co-borrar-aporte'), '¿Seguro? Tocá de nuevo', () => {
+    borrar('aportes_pozo', aporteElegido);
+    mostrarCompartida(id);
+    avisoGuardado('APORTE BORRADO');
   });
 
   // ----- Gastos -----
@@ -438,7 +626,7 @@ function mostrarCompartida(id) {
 
   // Muestra la parte del formulario que corresponde a la forma de pago elegida, con sus cuentas
   function actualizarReparto() {
-    ['uno', 'medias', 'mano'].forEach(f => { document.getElementById('co-pago-' + f).hidden = f !== formaPago; });
+    ['uno', 'medias', 'mano', 'pozo'].forEach(f => { document.getElementById('co-pago-' + f).hidden = f !== formaPago; });
     pantalla.querySelectorAll('[data-forma]').forEach(b => b.classList.toggle('activo', b.dataset.forma === formaPago));
     pantalla.querySelectorAll('[data-pagador]').forEach(b => b.classList.toggle('elegido', b.dataset.pagador === pagadorUno));
 
@@ -453,6 +641,11 @@ function mostrarCompartida(id) {
       if (cantidad < 2) textoMedias.textContent = 'Sumá al menos otro integrante para dividir a medias';
       else if (total > 0) textoMedias.textContent = formatearMonto(partesIguales(total, cantidad)[cantidad - 1]) + ' cada uno, entre ' + cantidad;
       else textoMedias.textContent = 'Se divide en partes iguales entre los ' + cantidad;
+    }
+    if (formaPago === 'pozo') {
+      const textoPozo = document.getElementById('co-pago-pozo');
+      textoPozo.textContent = 'En el pozo quedan ' + formatearMonto(pozo.queda)
+        + (total > pozo.queda ? ' · no alcanza: va a quedar en negativo' : '');
     }
     if (formaPago === 'mano' && total > 0) {
       const puesto = partesMano().reduce((suma, p) => suma + p.monto, 0);
@@ -482,7 +675,9 @@ function mostrarCompartida(id) {
     if (total <= 0) { error.textContent = 'Poné el monto del gasto'; return; }
 
     let pagos;
-    if (formaPago === 'uno') {
+    if (formaPago === 'pozo') {
+      pagos = [{ integrante_id: 'pozo', monto: total }];
+    } else if (formaPago === 'uno') {
       pagos = [{ integrante_id: pagadorUno, monto: total }];
     } else if (formaPago === 'medias') {
       if (comp.integrantes.length < 2) { error.textContent = 'Para dividir a medias tiene que haber al menos dos integrantes'; return; }
