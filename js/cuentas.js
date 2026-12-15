@@ -98,10 +98,12 @@ function mostrarCuentas(opciones = {}) {
       </div>
 
       ${editar ? '' : '<div class="dato-meta">Tocá una cuenta para ajustar su saldo real.</div>'}
+      ${editar ? '' : bloqueCompartidas()}
       <div id="cu-error" class="error"></div>
     </div>`;
 
   const error = document.getElementById('cu-error');
+  if (!editar) enlazarCompartidas(error);
 
   // Abre una caja y cierra las otras, para que no se amontonen
   function abrirCaja(id) {
@@ -162,7 +164,7 @@ function mostrarCuentas(opciones = {}) {
   });
 
   // ----- Tocar una cuenta: ajustar saldo (o editar, en modo editar) -----
-  pantalla.querySelectorAll('.fila-cuenta').forEach(fila => {
+  pantalla.querySelectorAll('.fila-cuenta[data-id]').forEach(fila => {
     fila.addEventListener('click', () => {
       const cuenta = buscar('cuentas', fila.dataset.id);
 
