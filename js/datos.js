@@ -91,6 +91,7 @@ function cargarDatos() {
   if (!estado.ajustes) estado.ajustes = {};
   if (!estado.compartidas) estado.compartidas = [];   // datos de antes de las compartidas
   if (!estado.gastos_compartidos) estado.gastos_compartidos = [];
+  if (!estado.aportes_pozo) estado.aportes_pozo = [];
   return estado;
 }
 
