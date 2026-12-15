@@ -324,6 +324,16 @@
     .barra-meta span { display: block; height: 100%; border-radius: 5px; }
     .dato-meta { font-size: 11px; color: #4a5a78; font-weight: 700; }
     .dato-meta:empty { display: none; }
+    .fila-perfil { display: flex; align-items: center; gap: 10px; }
+    .foto-perfil {
+      width: 56px; height: 56px; flex-shrink: 0; padding: 0; overflow: hidden; cursor: pointer;
+      border-radius: 50%; border: 3px solid #14213d; background: #6AAAD0;
+      display: flex; align-items: center; justify-content: center;
+      font-family: inherit; font-size: 22px; font-weight: 800; color: #fff;
+    }
+    .foto-perfil img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .datos-perfil { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .credito { text-align: center; font-size: 11px; font-weight: 700; color: #9DBBE0; margin-top: 6px; }
     .acciones-meta { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(20, 33, 61, 0.15); padding-top: 6px; }
     .fila-aporte { display: flex; gap: 6px; }
     .fila-aporte input { flex: 1; min-width: 0; }
