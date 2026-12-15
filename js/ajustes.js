@@ -116,10 +116,28 @@ function mostrarAjustes() {
   categoriaEditando = null;
   const categorias = listar('categorias').filter(c => c.tipo === tipoAjustes);
   const ultima = estado.ajustes.ultima_importacion;
+  const perfil = estado.ajustes.perfil || {};
+  const inicial = (perfil.nombre || '').trim().charAt(0).toUpperCase() || '?';
 
   pantalla.innerHTML = `
     <div class="form-cargar">
       <div class="titulo-pantalla"><span>Ajustes</span></div>
+
+      <div class="subtitulo">Tu perfil</div>
+      <div class="fila-perfil">
+        <button class="foto-perfil" id="aj-foto" title="Elegir foto">
+          ${perfil.foto ? `<img src="${perfil.foto}" alt="">` : `<span>${escapar(inicial)}</span>`}
+        </button>
+        <div class="datos-perfil">
+          <input id="aj-nombre-perfil" placeholder="Tu nombre" maxlength="20" autocomplete="off" value="${escapar(perfil.nombre || '')}">
+          <div class="dato-meta">Tocá el círculo para elegir tu foto. Con tu nombre y tu foto se firman los cambios que hagas en gastos y metas compartidas.</div>
+        </div>
+      </div>
+      <div class="fila-botones" style="justify-content:flex-start">
+        <button class="btn-chico" id="aj-guardar-perfil">Guardar perfil</button>
+        ${perfil.foto ? '<button class="btn-chico btn-peligro" id="aj-sacar-foto">Sacar foto</button>' : ''}
+      </div>
+      <input type="file" id="aj-archivo-foto" accept="image/*" hidden>
 
       <div class="subtitulo">Categorías</div>
       <div class="fila-tipo">
@@ -170,12 +188,48 @@ function mostrarAjustes() {
       <button class="btn-chico btn-peligro" id="aj-borrar-todo" style="align-self:flex-start">Borrar todos los datos</button>
 
       <div id="aj-error" class="error"></div>
-      <div class="dato-meta">Quipu Cuentas · versión ${VERSION_APP} · Quipu Estudio</div>
+      <div class="dato-meta">Quipu Cuentas · versión ${VERSION_APP}</div>
+      <div class="credito">Desarrollado por <b>Quipu Estudio</b></div>
     </div>`;
 
   const error = document.getElementById('aj-error');
   const formNueva = document.getElementById('aj-form-nueva');
   const formEditar = document.getElementById('aj-form-editar');
+
+  // ----- Tu perfil -----
+  const archivoFoto = document.getElementById('aj-archivo-foto');
+  document.getElementById('aj-foto').addEventListener('click', () => archivoFoto.click());
+
+  archivoFoto.addEventListener('change', async () => {
+    const archivo = archivoFoto.files[0];
+    if (!archivo) return;
+    try {
+      const foto = await fotoAchicada(archivo);
+      // Si ya escribiste el nombre pero no lo guardaste, se guarda junto con la foto
+      const nombreEscrito = document.getElementById('aj-nombre-perfil').value.trim();
+      guardarPerfil(nombreEscrito ? { foto, nombre: nombreEscrito } : { foto });
+      mostrarAjustes();
+      avisoGuardado('FOTO LISTA');
+    } catch (e) {
+      error.textContent = e.message;
+    }
+  });
+
+  document.getElementById('aj-guardar-perfil').addEventListener('click', () => {
+    const nombre = document.getElementById('aj-nombre-perfil').value.trim();
+    if (!nombre) { error.textContent = 'Poné tu nombre'; return; }
+    guardarPerfil({ nombre });
+    mostrarAjustes();
+    avisoGuardado('PERFIL GUARDADO');
+  });
+
+  const botonSacarFoto = document.getElementById('aj-sacar-foto');
+  if (botonSacarFoto) {
+    botonSacarFoto.addEventListener('click', () => {
+      guardarPerfil({ foto: null });
+      mostrarAjustes();
+    });
+  }
 
   // ----- Gasto / ingreso -----
   pantalla.querySelectorAll('.btn-tipo').forEach(boton => {
