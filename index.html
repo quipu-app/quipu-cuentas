@@ -376,6 +376,13 @@
       font-size: 11px; font-weight: 700; color: #14213d;
     }
     .integrante span:last-child { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lista-integrantes[hidden], .lista-partes[hidden] { display: none; }
+    .pagador:not(.elegido) { opacity: 0.45; }
+    .pagador.elegido .avatar { box-shadow: 0 0 0 3px #EFC13F; }
+    .lista-partes { display: flex; flex-direction: column; gap: 6px; }
+    .fila-parte { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+    .fila-parte .nombre-parte { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fila-parte input { width: 110px !important; flex: 0 0 110px; }
     .credito { text-align: center; font-size: 11px; font-weight: 700; color: #9DBBE0; margin-top: 6px; }
     .acciones-meta { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(20, 33, 61, 0.15); padding-top: 6px; }
     .fila-aporte { display: flex; gap: 6px; }
