@@ -98,12 +98,12 @@ function mostrarCuentas(opciones = {}) {
       </div>
 
       ${editar ? '' : '<div class="dato-meta">Tocá una cuenta para ajustar su saldo real.</div>'}
-      ${editar ? '' : bloqueCompartidas()}
+      ${editar || typeof bloqueCompartidas !== 'function' ? '' : bloqueCompartidas()}
       <div id="cu-error" class="error"></div>
     </div>`;
 
   const error = document.getElementById('cu-error');
-  if (!editar) enlazarCompartidas(error);
+  if (!editar && typeof enlazarCompartidas === 'function') enlazarCompartidas(error);
 
   // Abre una caja y cierra las otras, para que no se amontonen
   function abrirCaja(id) {
