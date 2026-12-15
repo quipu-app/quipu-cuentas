@@ -57,8 +57,7 @@ self.addEventListener('fetch', (event) => {
   if (EXTERNOS.includes(url.hostname)) {
     event.respondWith(
       caches.match(event.request).then((guardado) => guardado ||
-          fetch(event.request.url, { cache: 'no-cache' })
-          .then((resp) => {
+        fetch(event.request).then((resp) => {
           const copia = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia));
           return resp;
@@ -70,9 +69,9 @@ self.addEventListener('fetch', (event) => {
   // Lo demás de afuera (por ejemplo Google Drive, más adelante) va directo a internet
   if (url.origin !== self.location.origin) return;
 
-  // Archivos propios: primero internet (para tener lo último); sin conexión, lo guardado
+  // Archivos propios: siempre le pregunta a GitHub si hay algo nuevo; sin conexión, usa lo guardado
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request.url, { cache: 'no-cache' })
       .then((resp) => {
         if (resp.ok) {
           const copia = resp.clone();
