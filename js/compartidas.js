@@ -48,13 +48,14 @@ function crearCompartida(nombre) {
   const perfil = estado.ajustes.perfil;
   return crear('compartidas', {
     nombre,
-    integrantes: [{ id: idDeMiPerfil(), nombre: perfil.nombre, foto: perfil.foto || null }],
+    integrantes: [{ id: idDeMiPerfil(), nombre: perfil.nombre, foto: perfil.foto || null, unido: ahora() }],
     categorias: CATEGORIAS_COMPARTIDA_INICIALES.map(([n, color]) => ({ id: nuevoId(), nombre: n, color }))
   });
 }
 
-// Guarda la lista de integrantes o de categorías de una compartida
+// (si cambia el nombre, las categorías o el pozo, se anota cuándo, para saber qué es lo más nuevo al compartir)
 function guardarEnCompartida(id, cambios) {
+  if ('nombre' in cambios || 'categorias' in cambios || 'pozo' in cambios) cambios = { ...cambios, info_modificado: ahora() };
   actualizar('compartidas', id, cambios);
 }
 
@@ -218,8 +219,13 @@ function bloqueCompartidas() {
       <input id="co-nombre" placeholder="Nombre (ej. Casa, Viaje a Bariloche)" maxlength="24" autocomplete="off">
       <button class="btn-chico" id="co-crear">Crear</button>
     </div>
+    <div class="nueva-cat" id="co-form-unirse" hidden>
+      <input id="co-codigo-unirse" placeholder="Código (ej. K7M4-QX2P)" maxlength="12" autocomplete="off" autocapitalize="characters">
+      <button class="btn-chico" id="co-unirse">Unirme</button>
+    </div>
     <div class="fila-botones" style="justify-content:flex-start">
       <button class="btn-chico" id="co-nueva">+ Compartida</button>
+      <button class="btn-chico" id="co-abrir-unirse">Unirme con código</button>
     </div>`;
 }
 
@@ -253,11 +259,40 @@ function enlazarCompartidas(error) {
   document.querySelectorAll('.fila-compartida').forEach(fila => {
     fila.addEventListener('click', () => mostrarCompartida(fila.dataset.compartida));
   });
+  
+  // Sumarse a la compartida de otra persona con su código
+  document.getElementById('co-abrir-unirse').addEventListener('click', () => {
+    const perfil = estado.ajustes.perfil || {};
+    if (!perfil.nombre) {
+      editandoPerfil = true;
+      mostrarAjustes();
+      document.getElementById('aj-error').textContent = 'Primero creá tu perfil: así los demás ven quién sos';
+      return;
+    }
+    const form = document.getElementById('co-form-unirse');
+    form.hidden = !form.hidden;
+    if (!form.hidden) document.getElementById('co-codigo-unirse').focus();
+  });
+
+  document.getElementById('co-unirse').addEventListener('click', async () => {
+    const boton = document.getElementById('co-unirse');
+    boton.disabled = true;
+    boton.textContent = 'Buscando...';
+    try {
+      const id = await unirseConCodigo(document.getElementById('co-codigo-unirse').value);
+      mostrarCompartida(id);
+      avisoGuardado('TE SUMASTE');
+    } catch (e) {
+      error.textContent = NUBE.mensaje(e);
+      boton.disabled = false;
+      boton.textContent = 'Unirme';
+    }
+  });
 }
 
 // ---------- Pantalla de una cuenta compartida ----------
 
-function mostrarCompartida(id) {
+function mostrarCompartida(id, opciones = {}) {
   const comp = buscar('compartidas', id);
   if (!comp) { mostrarCuentas(); return; }
   const recienAbierta = compartidaAbierta !== id;   // si venís de Cuentas, arranca desde arriba
@@ -470,7 +505,24 @@ function mostrarCompartida(id) {
       <div class="fila-botones" style="justify-content:flex-start">
         <button class="btn-chico" id="co-nuevo-integrante">+ A mano</button>
       </div>
-      <div class="dato-meta">Pronto vas a poder sumar gente con un código. Mientras, agregá a mano a quien no tenga la app.</div>
+            <div class="dato-meta">"+ A mano" es para quien no tiene la app: lo que pagó lo cargás vos.</div>
+
+      <div class="subtitulo">Compartir</div>
+      ${comp.codigo ? `
+      <div class="tarjeta-codigo">
+        <span class="dato-meta">Código de esta compartida</span>
+        <b class="codigo-grande">${NUBE.lindo(comp.codigo)}</b>
+        <span class="dato-meta" id="co-estado-nube">${comp.sincronizado ? 'Sincronizado a las ' + new Date(comp.sincronizado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Sincronizando...'}</span>
+      </div>
+      <div class="fila-botones" style="justify-content:flex-start">
+        <button class="btn-chico" id="co-copiar-codigo">Pasar código</button>
+        <button class="btn-chico" id="co-sincronizar">Sincronizar ahora</button>
+      </div>
+      <div class="dato-meta">Quien quieras sumar pone este código en Cuentas → "Unirme con código", y desde su celu ve y carga lo mismo que vos.</div>` : `
+      <div class="dato-meta">Generá un código y pasáselo a los demás: con él se suman desde su celu, sin usuario ni contraseña.</div>
+      <div class="fila-botones" style="justify-content:flex-start">
+        <button class="btn-chico" id="co-generar-codigo">Generar código</button>
+      </div>`}
 
       <div class="subtitulo">Categorías</div>
       <div class="lista-cuentas">
@@ -511,6 +563,9 @@ function mostrarCompartida(id) {
     </div>`;
 
   if (recienAbierta) pantalla.scrollTop = 0;
+  
+  // Compartida con código: se sincroniza con la nube (salvo que este dibujo venga justo de sincronizar)
+  if (comp.codigo && !opciones.desdeNube) programarSincronizacion(id);
 
   const error = document.getElementById('co-error');
   // Abre una caja y cierra las demás, para que no se amontonen
@@ -524,7 +579,38 @@ function mostrarCompartida(id) {
   }
 
   document.getElementById('co-volver').addEventListener('click', () => mostrarCuentas());
+  // ----- Compartir con código -----
+  const botonGenerar = document.getElementById('co-generar-codigo');
+  if (botonGenerar) {
+    botonGenerar.addEventListener('click', async () => {
+      botonGenerar.disabled = true;
+      botonGenerar.textContent = 'Generando...';
+      try {
+        await compartirEnNube(id);
+        mostrarCompartida(id, { desdeNube: true });
+        avisoGuardado('CODIGO LISTO');
+      } catch (e) {
+        error.textContent = NUBE.mensaje(e);
+        botonGenerar.disabled = false;
+        botonGenerar.textContent = 'Generar código';
+      }
+    });
+  }
 
+  const botonCopiar = document.getElementById('co-copiar-codigo');
+  if (botonCopiar) {
+    botonCopiar.addEventListener('click', async () => {
+      const texto = 'Sumate a "' + comp.nombre + '" en Quipu Cuentas con el código ' + NUBE.lindo(comp.codigo);
+      try {
+        if (navigator.share) await navigator.share({ text: texto });
+        else { await navigator.clipboard.writeText(NUBE.lindo(comp.codigo)); avisoGuardado('CODIGO COPIADO'); }
+      } catch (e) { /* si se cierra la ventana de compartir, no pasa nada */ }
+    });
+    document.getElementById('co-sincronizar').addEventListener('click', () => {
+      document.getElementById('co-estado-nube').textContent = 'Sincronizando...';
+      sincronizarYMostrar(id);
+    });
+  }
   // ----- Cambiar de mes -----
   document.getElementById('co-mes-anterior').addEventListener('click', () => {
     mesCompartida = moverMes(mesCompartida, -1);
@@ -746,7 +832,7 @@ function mostrarCompartida(id) {
     if (repetido) { error.textContent = 'Ya hay alguien con ese nombre'; return; }
 
     guardarEnCompartida(id, {
-      integrantes: [...comp.integrantes, { id: nuevoId(), nombre, foto: null, a_mano: true }]
+      integrantes: [...comp.integrantes, { id: nuevoId(), nombre, foto: null, a_mano: true, unido: ahora(), modificado: ahora() }]
     });
     mostrarCompartida(id);
     avisoGuardado('INTEGRANTE SUMADO');
@@ -768,7 +854,11 @@ function mostrarCompartida(id) {
 
   document.getElementById('co-cerrar-integrante').addEventListener('click', () => abrirCaja(null));
   document.getElementById('co-quitar-integrante').addEventListener('click', () => {
-    guardarEnCompartida(id, { integrantes: comp.integrantes.filter(i => i.id !== integranteElegido) });
+        const quitado = comp.integrantes.find(i => i.id === integranteElegido);
+    guardarEnCompartida(id, {
+      integrantes: comp.integrantes.filter(i => i.id !== integranteElegido),
+      quitados: [...(comp.quitados || []), { id: quitado.id, nombre: quitado.nombre, modificado: ahora() }]
+    });
     mostrarCompartida(id);
     avisoGuardado('INTEGRANTE QUITADO');
   });
