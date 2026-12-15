@@ -23,7 +23,8 @@ const ARCHIVOS_APP = [
   './js/presupuesto.js',
   './js/cierre.js',
   './js/ajustes.js',
-  './js/importar.js'
+  './js/importar.js',
+  './js/compartidas.js'
 ];
 
 // Sitios externos que también se guardan: la librería de Excel y la tipografía
