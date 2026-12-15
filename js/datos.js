@@ -64,6 +64,7 @@ function estadoVacio() {
     aportes: [],
     presupuestos: [],
     compartidas: [],
+    gastos_compartidos: [],
     ajustes: { sonido: true, volumen: 70, ultimo_cierre: null }
   };
 }
@@ -88,6 +89,7 @@ function cargarDatos() {
   }
   if (!estado.ajustes) estado.ajustes = {};
   if (!estado.compartidas) estado.compartidas = [];   // datos de antes de las compartidas
+  if (!estado.gastos_compartidos) estado.gastos_compartidos = [];
   return estado;
 }
 
