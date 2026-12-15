@@ -324,15 +324,44 @@
     .barra-meta span { display: block; height: 100%; border-radius: 5px; }
     .dato-meta { font-size: 11px; color: #4a5a78; font-weight: 700; }
     .dato-meta:empty { display: none; }
-    .fila-perfil { display: flex; align-items: center; gap: 10px; }
-    .foto-perfil {
-      width: 56px; height: 56px; flex-shrink: 0; padding: 0; overflow: hidden; cursor: pointer;
-      border-radius: 50%; border: 3px solid #14213d; background: #6AAAD0;
-      display: flex; align-items: center; justify-content: center;
-      font-family: inherit; font-size: 22px; font-weight: 800; color: #fff;
+        .tarjeta-perfil {
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(255, 255, 255, 0.55); border: 2px solid #14213d; border-radius: 12px; padding: 8px;
     }
-    .foto-perfil img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .datos-perfil { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .foto-perfil {
+      position: relative; width: 56px; height: 56px; flex-shrink: 0; padding: 0; cursor: pointer;
+      border-radius: 50% !important; border: 3px solid #14213d; background: #3B5E94;
+      display: flex; align-items: center; justify-content: center; overflow: visible;
+    }
+    .foto-perfil img, .foto-perfil svg { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+    .insignia-foto {
+      position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%;
+      background: #EFC13F; border: 2px solid #14213d; font-size: 12px; line-height: 18px; text-align: center; color: #14213d;
+    }
+    .datos-perfil { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .datos-perfil small { font-size: 11px; font-weight: 700; color: #4a5a78; }
+    .nombre-perfil { font-size: 17px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lapiz-perfil {
+      width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; border: 2px solid #14213d;
+      background: #fff; font-size: 16px; cursor: pointer; color: #14213d;
+    }
+    /* Ventana para acomodar la foto */
+    .capa-recorte {
+      position: fixed; inset: 0; z-index: 1000; background: rgba(13, 23, 48, 0.85);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .caja-recorte {
+      background: #EAF4FB; border: 3px solid #14213d; border-radius: 16px; padding: 14px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px; font-family: 'Nunito', sans-serif; color: #14213d;
+    }
+    .titulo-recorte { font-weight: 800; font-size: 16px; }
+    .visor-recorte {
+      position: relative; width: 220px; height: 220px; border-radius: 50%; overflow: hidden;
+      border: 3px solid #14213d; background: #0d1730; touch-action: none; cursor: grab;
+    }
+    .visor-recorte img { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; }
+    .zoom-recorte { width: 220px; }
+    .ayuda-recorte { font-size: 11px; font-weight: 700; color: #4a5a78; }
     .credito { text-align: center; font-size: 11px; font-weight: 700; color: #9DBBE0; margin-top: 6px; }
     .acciones-meta { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(20, 33, 61, 0.15); padding-top: 6px; }
     .fila-aporte { display: flex; gap: 6px; }
