@@ -2,8 +2,9 @@
 
 let tipoCarga = 'gasto';        // 'gasto' o 'ingreso'
 let categoriaElegida = null;    // id de la categoría tocada
-let modoEditar = false;         // true = las categorías se pueden borrar
+let modoCategorias = '';        // '' = elegir, 'borrar' = borrar, 'editar' = cambiar el nombre
 let categoriaABorrar = null;    // id de la categoría que espera confirmación
+let categoriaARenombrar = null; // id de la categoría a la que se le cambia el nombre
 
 // Colores para elegir al crear una categoría
 const COLORES_CATEGORIA = [
@@ -52,9 +53,9 @@ function gastadoEnFecha(fecha) {
 function mostrarCargar(conservar = {}) {
   const pantalla = document.getElementById('pantalla');
   categoriaElegida = conservar.categoriaId || null;
-  modoEditar = !!conservar.editar;
+  modoCategorias = conservar.modo || '';
   categoriaABorrar = null;
-
+  categoriaARenombrar = null;
   const categorias = listar('categorias').filter(c => c.tipo === tipoCarga);
   const cuentas = listar('cuentas');
 
@@ -77,18 +78,31 @@ function mostrarCargar(conservar = {}) {
 
       <div class="chips">
         ${categorias.map(c => `
-          <button class="chip ${c.id === categoriaElegida ? 'elegida' : ''} ${modoEditar ? 'borrable' : ''}"
+          <button class="chip ${c.id === categoriaElegida ? 'elegida' : ''} ${modoCategorias === 'borrar' ? 'borrable' : ''}"
                   data-id="${c.id}" data-nombre="${escapar(c.nombre)}"
-                  style="background:${c.color}">${modoEditar ? '✕ ' : ''}${escapar(c.nombre)}</button>`).join('')}
-        ${modoEditar ? '' : '<button class="chip chip-nueva" id="c-nueva">+ Nueva</button>'}
-        <button class="chip chip-nueva" id="c-editar">${modoEditar ? 'Listo' : 'Editar'}</button>
+                  style="background:${c.color}">${modoCategorias === 'borrar' ? '✕ ' : modoCategorias === 'editar' ? '✎ ' : ''}${escapar(c.nombre)}</button>`).join('')}
       </div>
+      <div class="fila-botones botones-categorias">
+        ${modoCategorias ? '' : '<button class="chip chip-nueva" id="c-nueva">+ Nueva</button>'}
+        ${modoCategorias !== 'borrar' ? `<button class="chip chip-nueva" id="c-editar">${modoCategorias === 'editar' ? 'Listo' : 'Editar'}</button>` : ''}
+        ${modoCategorias !== 'editar' ? `<button class="chip chip-nueva" id="c-borrar">${modoCategorias === 'borrar' ? 'Listo' : 'Borrar'}</button>` : ''}
+      </div>
+      ${modoCategorias === 'editar' ? '<div class="dato-meta">Tocá la categoría a la que le querés cambiar el nombre.</div>' : ''}
+      ${modoCategorias === 'borrar' ? '<div class="dato-meta">Tocá la categoría que querés borrar.</div>' : ''}
 
       <div class="confirmar" id="confirmar" hidden>
         <span id="conf-texto"></span>
         <div class="fila-botones">
           <button class="btn-chico" id="conf-no">Cancelar</button>
           <button class="btn-chico btn-peligro" id="conf-si">Borrar</button>
+        </div>
+      </div>
+
+      <div class="nueva-cat" id="renombrar-cat" hidden>
+        <input id="rc-nombre" placeholder="Nuevo nombre" maxlength="20" autocomplete="off">
+        <div class="fila-botones">
+          <button class="btn-chico" id="rc-cancelar">Cancelar</button>
+          <button class="btn-chico" id="rc-guardar">Guardar</button>
         </div>
       </div>
 
@@ -127,13 +141,23 @@ function mostrarCargar(conservar = {}) {
     });
   });
 
-  // Tocar una categoría: la elige, o en modo editar pide confirmar el borrado
+    // Tocar una categoría: la elige, la borra o le cambia el nombre, según el modo
   pantalla.querySelectorAll('.chip[data-id]').forEach(chip => {
     chip.addEventListener('click', () => {
-      if (modoEditar) {
+      if (modoCategorias === 'borrar') {
         categoriaABorrar = chip.dataset.id;
         document.getElementById('conf-texto').textContent = '¿Borrar ' + chip.dataset.nombre + '?';
         document.getElementById('confirmar').hidden = false;
+        return;
+      }
+      if (modoCategorias === 'editar') {
+        categoriaARenombrar = chip.dataset.id;
+        const campo = document.getElementById('rc-nombre');
+        campo.value = chip.dataset.nombre;
+        document.getElementById('renombrar-cat').hidden = false;
+        document.getElementById('c-error').textContent = '';
+        campo.focus();
+        campo.select();
         return;
       }
       pantalla.querySelectorAll('.chip').forEach(c => c.classList.remove('elegida'));
@@ -142,10 +166,19 @@ function mostrarCargar(conservar = {}) {
     });
   });
 
-  // Entrar / salir del modo editar
-  document.getElementById('c-editar').addEventListener('click', () => {
-    mostrarCargar({ monto: montoActual(), editar: !modoEditar });
-  });
+  // Entrar / salir de los modos Editar y Borrar
+  const botonEditar = document.getElementById('c-editar');
+  if (botonEditar) {
+    botonEditar.addEventListener('click', () => {
+      mostrarCargar({ monto: montoActual(), modo: modoCategorias === 'editar' ? '' : 'editar' });
+    });
+  }
+  const botonBorrar = document.getElementById('c-borrar');
+  if (botonBorrar) {
+    botonBorrar.addEventListener('click', () => {
+      mostrarCargar({ monto: montoActual(), modo: modoCategorias === 'borrar' ? '' : 'borrar' });
+    });
+  }
 
   // Confirmación de borrado
   document.getElementById('conf-no').addEventListener('click', () => {
@@ -154,8 +187,26 @@ function mostrarCargar(conservar = {}) {
   });
   document.getElementById('conf-si').addEventListener('click', () => {
     borrar('categorias', categoriaABorrar);
-    mostrarCargar({ monto: montoActual(), editar: true });
+    mostrarCargar({ monto: montoActual(), modo: 'borrar' });
     avisoGuardado('CATEGORIA BORRADA');
+  });
+
+  // Cambiar el nombre (el color queda igual)
+  document.getElementById('rc-cancelar').addEventListener('click', () => {
+    categoriaARenombrar = null;
+    document.getElementById('renombrar-cat').hidden = true;
+  });
+  document.getElementById('rc-guardar').addEventListener('click', () => {
+    const nombre = document.getElementById('rc-nombre').value.trim();
+    const error = document.getElementById('c-error');
+    if (!nombre) { error.textContent = 'El nombre no puede quedar vacío'; return; }
+    const repetida = listar('categorias').some(c =>
+      c.id !== categoriaARenombrar && c.tipo === tipoCarga && c.nombre.toLowerCase() === nombre.toLowerCase());
+    if (repetida) { error.textContent = 'Ya hay una categoría con ese nombre'; return; }
+
+    actualizar('categorias', categoriaARenombrar, { nombre });
+    mostrarCargar({ monto: montoActual(), modo: 'editar' });
+    avisoGuardado('NOMBRE CAMBIADO');
   });
 
   // Categoría nueva (solo fuera del modo editar)
@@ -177,7 +228,7 @@ function mostrarCargar(conservar = {}) {
 
   document.getElementById('nc-crear').addEventListener('click', crearCategoriaRapida);
   document.getElementById('c-guardar').addEventListener('click', guardarCarga);
-  if (!conservar.monto && !modoEditar) document.getElementById('c-monto').focus();
+  if (!conservar.monto && !modoCategorias) document.getElementById('c-monto').focus();
 }
 
 // Crea la categoría, la deja elegida y conserva el monto escrito
@@ -199,7 +250,7 @@ function crearCategoriaRapida() {
 
 function guardarCarga() {
   const error = document.getElementById('c-error');
-  if (modoEditar) { error.textContent = 'Tocá "Listo" para terminar de editar'; return; }
+  if (modoCategorias) { error.textContent = 'Tocá "Listo" para terminar con las categorías'; return; }
 
   const pesos = leerMonto(document.getElementById('c-monto').value);
   if (pesos <= 0) { error.textContent = 'Poné un monto'; return; }
